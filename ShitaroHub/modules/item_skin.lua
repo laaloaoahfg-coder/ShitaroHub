@@ -31,17 +31,17 @@ return function(ctx,scroll)
         ScaleType=Enum.ScaleType.Fit,ZIndex=4},button)
     ctx.corner(thumbnail,UDim.new(0,8))
     local name=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,14),Size=UDim2.new(1,-96,0,20),
-        TextSize=15,ZIndex=4},button)
+        TextSize=13,TextWrapped=true,ZIndex=4},button)
     ctx.localize(name,"itemskin.name")
     local desc=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,36),Size=UDim2.new(1,-96,0,32),
         TextSize=12,TextColor3=ctx.colors.dim,TextWrapped=true,ZIndex=4},button)
     ctx.localize(desc,"itemskin.desc")
     local chip=ctx.make("TextLabel",{Name="ItemSkinStatus",Position=UDim2.new(0,88,1,-32),
-        Size=UDim2.fromOffset(165,22),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+        Size=UDim2.new(1,-96,0,22),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
         TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},button)
     ctx.corner(chip,UDim.new(1,0))
     local rotateButton=ctx.make("TextButton",{Name="ItemSkinRotate",Position=UDim2.fromOffset(12,129),
-        Size=UDim2.fromOffset(150,25),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+        Size=UDim2.fromOffset(150,25),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.94,
         TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
     ctx.corner(rotateButton,UDim.new(0,8))
     local sizePercent=35

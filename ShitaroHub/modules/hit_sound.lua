@@ -11,28 +11,44 @@ return function(ctx,scroll)
     local strings={
         en={ ["hitsound.panel"]="hit sound (approx.)",["hitsound.off"]="hit sound: off",
             ["hitsound.on"]="hit sound: on",["hitsound.loading"]="loading sound...",
-            ["hitsound.test"]="test sound",["hitsound.hint"]="Built-in sound; hits are estimated and may be wrong.",
+            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Built-in sound; hits are estimated and may be wrong.",
             ["hitsound.ready"]="ready (test playback)",["hitsound.missing"]="sound unavailable" },
         ru={ ["hitsound.panel"]="звук попадания (примерно)",["hitsound.off"]="звук попадания: выкл",
             ["hitsound.on"]="звук попадания: вкл",["hitsound.loading"]="загрузка звука...",
-            ["hitsound.test"]="проверить звук",["hitsound.hint"]="Встроенный звук; попадания определяются приблизительно.",
+            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Встроенный звук; попадания определяются приблизительно.",
             ["hitsound.ready"]="готово (проверьте звук)",["hitsound.missing"]="звук недоступен" },
     }
     for lang,pack in pairs(strings) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
     local card=ctx.previewPanel(scroll,"hitsound.panel",2,4)
-    local function button(name,y,x,w,key)
-        local b=ctx.make("TextButton",{Name=name,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,26),
-            BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.9,TextSize=11,
-            TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
-        ctx.corner(b,UDim.new(0,8));ctx.localize(b,key);return b
-    end
-    local toggle=button("HitSoundToggle",6,12,200,"hitsound.off")
-    local test=button("HitSoundTest",39,12,150,"hitsound.test")
-    local status=ctx.make("TextLabel",{Name="HitSoundStatus",Position=UDim2.fromOffset(12,70),
-        Size=UDim2.new(1,-24,0,22),TextSize=11,TextColor3=ctx.colors.sub,TextWrapped=true,ZIndex=3},card)
-    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,93),Size=UDim2.new(1,-24,0,27),
-        TextSize=11,TextColor3=ctx.colors.sub,TextWrapped=true,ZIndex=3},card)
+    local toggleRow,toggleLabel=ctx.previewRow(card,1,"",true)
+    toggleLabel.Size=UDim2.new(1,-54,1,0);toggleLabel.TextSize=11;toggleLabel.TextWrapped=true
+    ctx.localize(toggleLabel,"hitsound.panel")
+    local track=ctx.make("Frame",{Name="HitSoundTrack",AnchorPoint=Vector2.new(1,.5),
+        Position=UDim2.new(1,-12,.5,0),Size=UDim2.fromOffset(26,14),
+        BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.86},toggleRow)
+    ctx.corner(track,UDim.new(1,0))
+    local knob=ctx.make("Frame",{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,2,.5,0),
+        Size=UDim2.fromOffset(10,10),BackgroundColor3=ctx.colors.sub,BackgroundTransparency=.15},track)
+    ctx.corner(knob,UDim.new(1,0))
+    local toggle=ctx.make("TextButton",{Name="HitSoundToggle",Size=UDim2.fromScale(1,1),ZIndex=5},toggleRow)
+    local testRow,testLabel=ctx.previewRow(card,2,"",true)
+    ctx.localize(testLabel,"hitsound.test")
+    local test=ctx.make("TextButton",{Name="HitSoundTest",AnchorPoint=Vector2.new(1,.5),
+        Position=UDim2.new(1,-12,.5,0),Size=UDim2.fromOffset(76,22),
+        BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.94,
+        TextColor3=ctx.colors.sub,TextSize=11,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},testRow)
+    ctx.corner(test,UDim.new(0,6));ctx.localize(test,"hitsound.play")
+    local _,status=ctx.previewRow(card,3,"",true)
+    status.Name="HitSoundStatus";status.Size=UDim2.new(1,-24,1,0);status.TextSize=11
+    local _,hint=ctx.previewRow(card,4,"",true)
+    hint.Size=UDim2.new(1,-24,1,0);hint.TextSize=10;hint.TextWrapped=true
     ctx.localize(hint,"hitsound.hint")
+    local function paintToggle(on)
+        ctx.animate(track,{BackgroundColor3=on and ctx.colors.accent or Color3.new(1,1,1),
+            BackgroundTransparency=on and .35 or .86})
+        ctx.animate(knob,{Position=UDim2.new(0,on and 14 or 2,.5,0),
+            BackgroundColor3=on and ctx.colors.accent or ctx.colors.sub})
+    end
     local function show(key) status.Text=ctx.L(key) end
     local sound,closed,busy,generation=nil,false,false,0
     local reconcile,shot,clearWatches
@@ -83,16 +99,20 @@ return function(ctx,scroll)
         if busy then generation=generation+1;busy=false;show("hitsound.off");return end
         if hit.enabled then
             hit.setEnabled(false);firing=false;if clearWatches then clearWatches() end
-            toggle.Text=ctx.L("hitsound.off");return
+            paintToggle(false);return
         end
         withSound(function()
-            hit.setEnabled(true);toggle.Text=ctx.L("hitsound.on")
+            hit.setEnabled(true);paintToggle(true)
             if reconcile then pcall(reconcile) end
         end)
     end)
     local watches,tools={},{}
+    local function disconnectWatch(other,entry)
+        for _,link in ipairs(entry.links) do pcall(function() link:Disconnect() end) end
+        hit.forget(other)
+    end
     clearWatches=function()
-        for _,entry in pairs(watches) do pcall(function() entry.link:Disconnect() end);hit.forget(entry.hum) end
+        for other,entry in pairs(watches) do disconnectWatch(other,entry) end
         watches={}
         for _,link in pairs(tools) do pcall(function() link:Disconnect() end) end
         tools={}
@@ -102,25 +122,41 @@ return function(ctx,scroll)
         for _,other in ipairs(Players:GetPlayers()) do
             if other~=player then
                 local char=other.Character
-                local hum=char and char:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Parent then
+                if char and char.Parent then
                     present[other]=true
+                    local hum=char:FindFirstChildOfClass("Humanoid")
                     local existing=watches[other]
-                    if not existing or existing.hum~=hum then
-                        if existing then existing.link:Disconnect();hit.forget(existing.hum) end
-                        local entry={hum=hum,health=hum.Health}
-                        entry.link=hum.HealthChanged:Connect(function(new)
-                            if closed or other.Character~=char or not hum.Parent then return end
-                            local old=entry.health;entry.health=new
-                            hit.health(hum,old,new,os.clock())
-                        end)
+                    if not existing or existing.char~=char or existing.hum~=hum then
+                        if existing then disconnectWatch(other,existing) end
+                        local entry={char=char,hum=hum,links={}}
+                        local function watchHealth(read,signal)
+                            local previous=read()
+                            entry.links[#entry.links+1]=signal:Connect(function()
+                                if closed or other.Character~=char or not char.Parent then return end
+                                local value=read()
+                                if type(previous)=="number" and type(value)=="number" then
+                                    hit.health(other,previous,value,os.clock())
+                                end
+                                previous=value
+                            end)
+                        end
+                        if hum and hum.Parent then
+                            watchHealth(function() return hum.Health end,hum.HealthChanged)
+                        else
+                            -- Custom player rigs can expose replicated Health attributes
+                            -- on either Player or Character instead of a Humanoid.
+                            for _,source in ipairs({other,char}) do
+                                watchHealth(function() return source:GetAttribute("Health") end,
+                                    source:GetAttributeChangedSignal("Health"))
+                            end
+                        end
                         watches[other]=entry
                     end
                 end
             end
         end
         for other,entry in pairs(watches) do
-            if not present[other] then entry.link:Disconnect();hit.forget(entry.hum);watches[other]=nil end
+            if not present[other] then disconnectWatch(other,entry);watches[other]=nil end
         end
         local active={};local char=player.Character
         if char then
@@ -133,37 +169,21 @@ return function(ctx,scroll)
         end
         for item,link in pairs(tools) do if not active[item] then link:Disconnect();tools[item]=nil end end
     end
-    local function hasWeapon()
-        local char=player.Character
-        if char then for _,item in ipairs(char:GetChildren()) do if item:IsA("Tool") then return true end end end
-        local cam=Workspace.CurrentCamera
-        if cam then
-            for _,item in ipairs(cam:GetDescendants()) do
-                if item:IsA("Model") or item:IsA("Tool") then
-                    local n=item.Name:lower()
-                    if n:find("weapon",1,true) or n:find("gun",1,true) or n:find("rifle",1,true) or n:find("pistol",1,true) then return true end
-                end
-            end
-        end
-        return false
-    end
-    local function findHumanoid(part)
+    local function findPlayer(part)
         local node=part
         for _=1,16 do
             if not node then return nil end
             if node:IsA("Model") then
                 local other=Players:GetPlayerFromCharacter(node)
                 if other and other~=player and other.Character==node then
-                    local hum=node:FindFirstChildOfClass("Humanoid")
-                    if hum and hum.Health>0 then return hum end
-                    return nil
+                    return other
                 end
             end
             node=node.Parent
         end
     end
     shot=function()
-        if closed or not hit.enabled or ui.closed or ui.freeCamera or UIS:GetFocusedTextBox() or not hasWeapon() then return end
+        if closed or not hit.enabled or ui.closed or ui.freeCamera or ui.menuOpen or UIS:GetFocusedTextBox() then return end
         local cam=Workspace.CurrentCamera;if not cam then return end
         local ok,target=pcall(function()
             local size=cam.ViewportSize
@@ -172,12 +192,16 @@ return function(ctx,scroll)
             local ignore={cam};if player.Character then ignore[#ignore+1]=player.Character end
             params.FilterDescendantsInstances=ignore
             local result=Workspace:Raycast(ray.Origin,ray.Direction*1000,params)
-            return result and findHumanoid(result.Instance) or nil
+            return result and findPlayer(result.Instance) or nil
         end)
         if ok and target then hit.shot(target,os.clock()) end
     end
     ctx.connect(UIS.InputBegan,function(input,processed)
-        if not hit.enabled or processed or input.UserInputType~=Enum.UserInputType.MouseButton1 or UIS:GetFocusedTextBox() then return end
+        if not hit.enabled or ui.menuOpen or input.UserInputType~=Enum.UserInputType.MouseButton1
+            or UIS:GetFocusedTextBox() then return end
+        -- Some games consume shooting input themselves. Accept it only with a
+        -- locked game cursor, not when a normal UI has consumed the click.
+        if processed and UIS.MouseBehavior~=Enum.MouseBehavior.LockCenter then return end
         firing=true;shot()
     end)
     ctx.connect(UIS.InputEnded,function(input)
@@ -187,9 +211,10 @@ return function(ctx,scroll)
     ctx.connect(ctx.RunService.Heartbeat,function()
         if closed then return end
         if not hit.enabled then if next(watches) or next(tools) then clearWatches() end;return end
+        if ui.menuOpen then firing=false end
         local now=os.clock()
         if now-lastWatch>=.5 then lastWatch=now;local ok=pcall(reconcile);if not ok then clearWatches() end end
-        if firing and not UIS:GetFocusedTextBox() and now-lastShot>=.12 then lastShot=now;shot() end
+        if firing and not ui.menuOpen and not UIS:GetFocusedTextBox() and now-lastShot>=.12 then lastShot=now;shot() end
     end)
     ctx.gui.Destroying:Connect(function()
         closed=true;generation=generation+1;firing=false;hit.shutdown();clearWatches()

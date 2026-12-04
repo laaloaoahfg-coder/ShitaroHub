@@ -14,12 +14,13 @@ local function object(class,props,parent)
         function o:Play() self.plays=(self.plays or 0)+1 end
         soundCreated[#soundCreated+1]=o
     end
-    return o
+    return setmetatable(o,{__newindex=function(t,k,v) rawset(t,k,v);if k=="Name" then controls[v]=t end end})
 end
 Instance={new=function(class)return object(class)end}
 Color3={new=function()return {}end};UDim={new=function()return {}end}
-UDim2={fromOffset=function(...)return {...}end,new=function(...)return {...}end}
-Enum={TextXAlignment={Center="Center"},UserInputType={MouseButton1="MouseButton1"},RaycastFilterType={Exclude="Exclude"}}
+Vector2={new=function(...)return {...}end}
+UDim2={fromOffset=function(...)return {...}end,fromScale=function(...)return {...}end,new=function(...)return {...}end}
+Enum={TextXAlignment={Center="Center"},UserInputType={MouseButton1="MouseButton1"},RaycastFilterType={Exclude="Exclude"},MouseBehavior={LockCenter="LockCenter"}}
 local vector={};vector.__mul=function()return setmetatable({},vector)end
 RaycastParams={new=function()return {}end}
 local cam={ViewportSize={X=100,Y=100},GetDescendants=function()return {}end}
@@ -47,9 +48,11 @@ getcustomasset=function(path)assert(path=="ShitaroHub/cache/hit_sound_v1/hit_sou
 getgenv=function()return {}end
 local queued={};task={spawn=function(fn)queued[#queued+1]=fn end}
 local function runTask() local fn=table.remove(queued,1);assert(fn);fn() end
-local ctx={Players=players,player=player,uiState={},UserInputService=uis,gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={text={},sub={}},
+local ctx={Players=players,player=player,uiState={},UserInputService=uis,gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={text={},sub={},accent={}},
     Loader={module=function(p)return assert(loadfile(p))()end,fetch=function(p)assert(p=="assets/hit_sound_v1.mp3");fetches=fetches+1;return bytes end},
-    previewPanel=function()return {}end,make=object,corner=function()end,localize=function()end,L=function(k)return k end,
+    previewPanel=function()return {}end,previewRow=function()return object("Frame"),object("TextLabel")end,
+    make=object,corner=function()end,localize=function()end,L=function(k)return k end,
+    animate=function(obj,properties)for k,v in pairs(properties)do obj[k]=v end end,
     connect=function(sig,fn)local link=sig:Connect(fn);links[#links+1]=link;return link end}
 assert(loadfile("modules/hit_sound.lua"))()(ctx,{})
 local toggle,test,status=controls.HitSoundToggle,controls.HitSoundTest,controls.HitSoundStatus
@@ -58,7 +61,7 @@ assert(#soundCreated==0 and fetches==0,"disabled and lazy by default")
 test.Activated:Fire();assert(status.Text=="hitsound.loading" and #queued==1 and #soundCreated==0)
 runTask();local sound=soundCreated[1]
 assert(fetches==1 and writes==1 and sound.SoundId=="asset://bundled" and sound.plays==1 and status.Text=="hitsound.ready","fetches bundled sound and tests")
-toggle.Activated:Fire();assert(toggle.Text=="hitsound.on" and fetches==1,"reuses sound")
+toggle.Activated:Fire();assert(controls.HitSoundTrack.BackgroundTransparency==.35 and fetches==1,"reuses sound")
 fakeTime=1;uis.InputBegan:Fire({UserInputType="MouseButton1"},false);hum.Health=90;hum.HealthChanged:Fire(90)
 assert(sound.plays==2,"recent shot + target health drop produces cue")
 hum.Health=80;hum.HealthChanged:Fire(80);assert(sound.plays==2,"unmarked health drop ignored")
@@ -73,7 +76,33 @@ function newChar:FindFirstChildOfClass(k) if k=="Humanoid" then return newHum en
 other.Character=newChar;enemyChar=newChar;hum=newHum;targetPart.Parent=newChar
 fakeTime=5;hb:Fire();assert(not oldHum.HealthChanged.items[1].on,"respawn disconnects old health")
 tool.Activated:Fire();hum.Health=90;hum.HealthChanged:Fire(90);assert(sound.plays==4,"new character is observed")
-toggle.Activated:Fire();assert(not hum.HealthChanged.items[1].on,"disable immediately disconnects")
+-- A camera weapon need not be named or equipped as a Tool. Custom rigs
+-- use replicated Health attributes on Player/Character instead of Humanoid.
+uis.InputEnded:Fire({UserInputType="MouseButton1"})
+local pAttr,cAttr=signal(),signal();other.health=100
+function other:GetAttribute(k) if k=="Health" then return self.health end end
+function other:GetAttributeChangedSignal(k) assert(k=="Health");return pAttr end
+local custom={Parent={},health=100}
+function custom:IsA(k)return k=="Model" end
+function custom:FindFirstChildOfClass()return nil end
+function custom:GetAttribute(k) if k=="Health" then return self.health end end
+function custom:GetAttributeChangedSignal(k) assert(k=="Health");return cAttr end
+other.Character=custom;enemyChar=custom;targetPart.Parent=custom
+function char:GetChildren()return {}end
+fakeTime=6;hb:Fire();assert(not newHum.HealthChanged.items[1].on,"old rig disconnected")
+uis.InputBegan:Fire({UserInputType="MouseButton1"},false);other.health=80;pAttr:Fire()
+assert(sound.plays==5,"custom player health with unrecognised camera weapon")
+custom.health=80;cAttr:Fire();assert(sound.plays==5,"duplicate health source does not double play")
+uis.InputEnded:Fire({UserInputType="MouseButton1"})
+fakeTime=7;ctx.uiState.menuOpen=true;uis.InputBegan:Fire({UserInputType="MouseButton1"},false)
+other.health=70;pAttr:Fire();assert(sound.plays==5,"menu click is not a shot")
+ctx.uiState.menuOpen=false;fakeTime=8;uis.InputBegan:Fire({UserInputType="MouseButton1"},false)
+custom.health=60;cAttr:Fire();assert(sound.plays==6,"custom character health also works")
+uis.InputEnded:Fire({UserInputType="MouseButton1"})
+fakeTime=9;uis.MouseBehavior="LockCenter";uis.InputBegan:Fire({UserInputType="MouseButton1"},true)
+other.health=50;pAttr:Fire();assert(sound.plays==7,"game-processed fire accepted with locked cursor")
+uis.InputEnded:Fire({UserInputType="MouseButton1"});uis.MouseBehavior=nil
+toggle.Activated:Fire();assert(not pAttr.items[1].on and not cAttr.items[1].on,"disable disconnects attributes")
 for _,link in ipairs(links) do link:Disconnect() end
 gui.Destroying:Fire();assert(sound.destroyed,"destroy cleans sound despite shared disconnection")
 -- A delayed download must not enable or create sound after cancellation.

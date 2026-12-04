@@ -3019,6 +3019,7 @@ end
 toggleMenu = function()
     closeLanguageMenu()
     window.Visible = not window.Visible
+    uiState.menuOpen = window.Visible
     gesture = nil
 
     if window.Visible then
