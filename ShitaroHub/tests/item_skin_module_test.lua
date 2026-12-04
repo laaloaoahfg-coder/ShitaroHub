@@ -58,11 +58,17 @@ getcustomasset=function() return "asset://model" end
 task={spawn=function(fn) fn() end};local oldClock=os.clock;local time=10;os.clock=function() return time end
 local page={Visible=true,changed=signal()}
 function page:GetPropertyChangedSignal(n) assert(n=="Visible");return self.changed end
+local sliders={}
 local ctx={player=player,gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={sub={},dim={}},tabs={[5]={page=page}},
     Loader={fetch=function(p) if p:find("preview",1,true) then return pngData end return meshData end,module=function(p)return assert(loadfile(p))() end},
     previewPanel=function() return object("Frame") end,
     make=function(class,props,parent) local o=object(class,props.Name,parent);for k,v in pairs(props) do o[k]=v end;return o end,
     corner=function()end,localize=function()end,L=function(k)return k end,
+    rowSlider=function(_,name,min,max,format,onChange)
+        local slider={min=min,max=max,format=format}
+        function slider.set(v,notify) slider.value=v;if notify then onChange(v) end end
+        sliders[name]=slider;return slider
+    end,
     connect=function(sig,fn)local l=sig:Connect(fn);links[#links+1]=l;return l end}
 assert(loadfile("modules/item_skin.lua"))()(ctx,{})
 local button,rotate,preview,status
@@ -71,6 +77,7 @@ for _,o in ipairs(objects) do
     elseif o.Name=="ItemSkinPreview" then preview=o elseif o.Name=="ItemSkinStatus" then status=o end
 end
 assert(preview.Image=="asset://model" and rotate and status,"card and preview are shown")
+assert(sliders.ItemSkinSize and sliders.ItemSkinSize.value==35 and sliders.ItemSkinSize.min==10 and sliders.ItemSkinSize.max==100,"size slider defaults to 35 percent")
 assert(button and handle.LocalTransparencyModifier==0,"disabled by default")
 button.Activated:Fire();assert(wrote and handle.LocalTransparencyModifier==1 and barrel.LocalTransparencyModifier==1 and gun.LocalTransparencyModifier==1, "wrote="..tostring(wrote).." tool="..tostring(handle.LocalTransparencyModifier).." barrel="..tostring(barrel.LocalTransparencyModifier).." gun="..tostring(gun.LocalTransparencyModifier).." status="..tostring(status.Text))
 assert(hand.LocalTransparencyModifier==0 and arm.LocalTransparencyModifier==0 and unrelatedPart.LocalTransparencyModifier==0,"does not hide arms or unrelated camera models")
@@ -80,11 +87,14 @@ local initialWeld,initialPart,initialMesh
 for _,o in ipairs(objects) do if o.ClassName=="Weld" and o.Part0==handle then initialWeld=o;initialPart=o.Parent end end
 assert(initialPart.Parent==world and initialPart.Size[1]==1 and initialPart.Size[2]==1,"replacement is not scaled as a character descendant")
 for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==initialPart then initialMesh=o end end
-assert(initialMesh.Scale[1]==1 and initialMesh.Scale[2]==1,"mesh has explicit unit scale")
+assert(initialMesh.Scale[1]==.35 and initialMesh.Scale[2]==.35,"mesh defaults to 35 percent scale")
+assert(math.abs(initialWeld.C0.a.b.args[3]-(-.65*.35))<0.00001,"offset follows size")
 assert(math.abs(initialWeld.C0.a.a.args[2]-math.pi/2)<0.00001,"default yaw is 90 degrees")
 rotate.Activated:Fire();assert(math.abs(initialWeld.C0.a.a.args[2]-math.pi)<0.00001 and initialWeld.Parent==initialPart,"rotation updates without replacing")
 initialPart.Size={2,2,2};initialMesh.Scale={2,2,2};time=10.5;hb:Fire()
-assert(initialPart.Size[1]==1 and initialMesh.Scale[1]==1,"unexpected size changes corrected")
+assert(initialPart.Size[1]==1 and initialMesh.Scale[1]==.35,"unexpected size changes corrected")
+sliders.ItemSkinSize.set(20,true)
+assert(initialMesh.Scale[1]==.2 and math.abs(initialWeld.C0.a.b.args[3]-(-.65*.2))<0.00001,"slider updates scale and grip offset immediately")
 tool.Parent=nil;time=11;hb:Fire();assert(gun.LocalTransparencyModifier==1 and barrel.LocalTransparencyModifier==0,"unequip restores old tool")
 -- A weapon and camera replacement must clean old visuals and detect new ones.
 local nextCamera=object("Camera","NewCamera");local nextGunModel=object("Model","Gun",nextCamera)
@@ -96,8 +106,12 @@ time=13;hb:Fire();assert(handle2.LocalTransparencyModifier==1,"respawn tool hand
 local respawnWeld;for _,o in ipairs(objects) do if o.ClassName=="Weld" and o.Part0==handle2 then respawnWeld=o end end
 assert(respawnWeld and respawnWeld.Parent.Parent==world and respawnWeld.Parent.Size[1]==1
     and math.abs(respawnWeld.C0.a.a.args[2]-math.pi)<0.00001,"respawn keeps scale and chosen rotation")
+local respawnMesh;for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==respawnWeld.Parent then respawnMesh=o end end
+assert(respawnMesh.Scale[1]==.2,"chosen size persists across respawn")
 button.Activated:Fire();assert(nextGun.LocalTransparencyModifier==0 and handle2.LocalTransparencyModifier==0,"disable restores")
 button.Activated:Fire();assert(nextGun.LocalTransparencyModifier==1 and handle2.LocalTransparencyModifier==1)
+local newMesh;for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent and o.Parent.Parent==world and o.Parent~=respawnWeld.Parent then newMesh=o end end
+assert(newMesh and newMesh.Scale[1]==.2,"chosen size survives toggling")
 for _,link in ipairs(links) do link:Disconnect() end
 gui.Destroying:Fire();assert(nextGun.LocalTransparencyModifier==0 and handle2.LocalTransparencyModifier==0,"shutdown restores even after shared links disconnect")
 -- Unsupported executors must not hide the currently equipped item.

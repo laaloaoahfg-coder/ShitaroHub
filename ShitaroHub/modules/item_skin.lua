@@ -13,15 +13,15 @@ return function(ctx,scroll)
             ["itemskin.desc"]="replaces the held item locally",["itemskin.button"]="click to apply",
             ["itemskin.on"]="active",["itemskin.loading"]="loading...",
             ["itemskin.hint"]="Client-side. Tools and named camera weapons only.",
-            ["itemskin.rotate"]="rotate: ",["itemskin.fail"]="unavailable" },
+            ["itemskin.rotate"]="rotate: ",["itemskin.size"]="size",["itemskin.fail"]="unavailable" },
         ru={ ["itemskin.panel"]="скин предмета",["itemskin.name"]="Резиновая модель",
             ["itemskin.desc"]="заменяет предмет в руке только у вас",["itemskin.button"]="нажмите, чтобы применить",
             ["itemskin.on"]="включена",["itemskin.loading"]="загрузка...",
             ["itemskin.hint"]="Видно только вам. Для Tool и распознанного оружия камеры.",
-            ["itemskin.rotate"]="поворот: ",["itemskin.fail"]="недоступно" },
+            ["itemskin.rotate"]="поворот: ",["itemskin.size"]="размер",["itemskin.fail"]="недоступно" },
     }
     for lang,pack in pairs(text) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
-    local card=ctx.previewPanel(scroll,"itemskin.panel",2,6)
+    local card=ctx.previewPanel(scroll,"itemskin.panel",2,7)
     local button=ctx.make("TextButton",{Name="ItemSkinToggle",Position=UDim2.fromOffset(12,8),
         Size=UDim2.new(1,-24,0,112),BackgroundColor3=Color3.new(1,1,1),
         BackgroundTransparency=0.93,Text="",ZIndex=3},card)
@@ -44,10 +44,31 @@ return function(ctx,scroll)
         Size=UDim2.fromOffset(150,25),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
         TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
     ctx.corner(rotateButton,UDim.new(0,8))
-    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,157),Size=UDim2.new(1,-24,0,22),
+    local sizePercent=35
+    local meshSize=Vector3.new(.35,.35,.35)
+    local controller -- assigned after the Roblox adapter is defined
+    local label
+    local sizeRow=ctx.make("Frame",{Name="ItemSkinSizeRow",Position=UDim2.fromOffset(0,157),
+        Size=UDim2.new(1,0,0,30),ZIndex=3},card)
+    local sizeLabel=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,0),Size=UDim2.new(.48,-12,1,0),
+        TextSize=12,TextColor3=ctx.colors.sub,ZIndex=3},sizeRow)
+    ctx.localize(sizeLabel,"itemskin.size")
+    local sizeSlider=ctx.rowSlider(sizeRow,"ItemSkinSize",10,100,
+        function(value) return tostring(math.floor(value+0.5)).."%" end,
+        function(value)
+            sizePercent=math.max(10,math.min(100,math.floor(value+0.5)))
+            local size=sizePercent/100
+            meshSize=Vector3.new(size,size,size)
+            if controller and controller.enabled then
+                local ok=pcall(controller.step)
+                if not ok then controller.setEnabled(false);label("itemskin.fail") end
+            end
+        end)
+    sizeSlider.set(sizePercent,false)
+    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,188),Size=UDim2.new(1,-24,0,22),
         TextWrapped=true,TextSize=10,TextColor3=ctx.colors.sub,ZIndex=3},card)
     ctx.localize(hint,"itemskin.hint")
-    local function label(key,detail)
+    label=function(key,detail)
         chip.Text=ctx.L(key)..(detail and (": "..detail) or "")
     end
     label("itemskin.button")
@@ -157,7 +178,7 @@ return function(ctx,scroll)
     end
     local unitSize=Vector3.new(1,1,1)
     local function offset()
-        return CFrame.Angles(0,angleIndex*math.pi/2,0)*CFrame.new(0,0,-0.65)*CFrame.Angles(-math.pi/2,0,0)
+        return CFrame.Angles(0,angleIndex*math.pi/2,0)*CFrame.new(0,0,-0.65*sizePercent/100)*CFrame.Angles(-math.pi/2,0,0)
     end
     function adapter.create(anchor)
         local carrier
@@ -169,11 +190,11 @@ return function(ctx,scroll)
             local initial=offset()
             carrier.CFrame=anchor.CFrame*initial
             local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.FileMesh;mesh.MeshId=asset
-            mesh.Scale=unitSize;mesh.Parent=carrier
+            mesh.Scale=meshSize;mesh.Parent=carrier
             local weld=Instance.new("Weld");weld.Part0=anchor;weld.Part1=carrier;weld.C0=initial;weld.Parent=carrier
             -- Outside the character: Humanoid body scaling should not resize it.
             carrier.Parent=Workspace
-            return {part=carrier,mesh=mesh,weld=weld,angle=angleIndex}
+            return {part=carrier,mesh=mesh,weld=weld,angle=angleIndex,size=sizePercent}
         end)
         if not ok then if carrier then pcall(function() carrier:Destroy() end) end;error(result) end
         return result
@@ -184,9 +205,11 @@ return function(ctx,scroll)
             and visual.weld.Part0==anchor
     end
     function adapter.update(visual)
-        if visual.angle~=angleIndex then visual.weld.C0=offset();visual.angle=angleIndex end
+        if visual.angle~=angleIndex or visual.size~=sizePercent then
+            visual.weld.C0=offset();visual.angle=angleIndex;visual.size=sizePercent
+        end
         if visual.part.Size~=unitSize then visual.part.Size=unitSize end
-        if visual.mesh.Scale~=unitSize then visual.mesh.Scale=unitSize end
+        if visual.mesh.Scale~=meshSize then visual.mesh.Scale=meshSize end
     end
     function adapter.destroy(visual) visual.part:Destroy() end
     function adapter.hide(part)
@@ -198,7 +221,7 @@ return function(ctx,scroll)
     function adapter.restore(part,old)
         if part.Parent and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
     end
-    local controller=Loader.module("core/item_skin_controller.lua")(adapter)
+    controller=Loader.module("core/item_skin_controller.lua")(adapter)
     ctx.connect(rotateButton.Activated,function()
         angleIndex=(angleIndex+1)%4;paintAngle()
         if controller.enabled then
