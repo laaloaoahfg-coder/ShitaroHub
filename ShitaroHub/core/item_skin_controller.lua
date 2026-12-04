@@ -35,6 +35,10 @@ return function(adapter)
                         entries[id]=entry
                     end
                 end
+                if entry and adapter.update then
+                    local ok=pcall(adapter.update,entry.visual,anchor)
+                    if not ok then drop(id);entry=nil end
+                end
                 if entry then
                     local keep={}
                     for _,part in ipairs(group.parts) do

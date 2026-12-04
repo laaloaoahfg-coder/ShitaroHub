@@ -9,37 +9,84 @@ return function(ctx,scroll)
     local meshPath=cacheDir.."/rubber_item_v1.mesh"
     local asset,preparing,closed,generation=nil,false,false,0
     local text={
-        en={ ["itemskin.panel"]="held item skin",["itemskin.button"]="rubber model: off",
-            ["itemskin.on"]="rubber model: on",["itemskin.loading"]="loading model...",
+        en={ ["itemskin.panel"]="held item skin",["itemskin.name"]="Rubber model",
+            ["itemskin.desc"]="replaces the held item locally",["itemskin.button"]="click to apply",
+            ["itemskin.on"]="active",["itemskin.loading"]="loading...",
             ["itemskin.hint"]="Client-side. Tools and named camera weapons only.",
-            ["itemskin.wait"]="waiting for a held item",["itemskin.fail"]="model unavailable: " },
-        ru={ ["itemskin.panel"]="скин предмета",["itemskin.button"]="резиновая модель: выкл",
-            ["itemskin.on"]="резиновая модель: вкл",["itemskin.loading"]="загрузка модели...",
+            ["itemskin.rotate"]="rotate: ",["itemskin.fail"]="unavailable" },
+        ru={ ["itemskin.panel"]="скин предмета",["itemskin.name"]="Резиновая модель",
+            ["itemskin.desc"]="заменяет предмет в руке только у вас",["itemskin.button"]="нажмите, чтобы применить",
+            ["itemskin.on"]="включена",["itemskin.loading"]="загрузка...",
             ["itemskin.hint"]="Видно только вам. Для Tool и распознанного оружия камеры.",
-            ["itemskin.wait"]="ожидание предмета в руке",["itemskin.fail"]="модель недоступна: " },
+            ["itemskin.rotate"]="поворот: ",["itemskin.fail"]="недоступно" },
     }
     for lang,pack in pairs(text) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
-    local card=ctx.previewPanel(scroll,"itemskin.panel",2,3)
+    local card=ctx.previewPanel(scroll,"itemskin.panel",2,6)
     local button=ctx.make("TextButton",{Name="ItemSkinToggle",Position=UDim2.fromOffset(12,8),
-        Size=UDim2.new(1,-24,0,28),BackgroundColor3=Color3.new(1,1,1),
-        BackgroundTransparency=0.9,TextSize=12,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
-    ctx.corner(button,UDim.new(0,8))
-    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,40),Size=UDim2.new(1,-24,0,42),
-        TextWrapped=true,TextSize=11,TextColor3=ctx.colors.sub,ZIndex=3},card)
+        Size=UDim2.new(1,-24,0,112),BackgroundColor3=Color3.new(1,1,1),
+        BackgroundTransparency=0.93,Text="",ZIndex=3},card)
+    ctx.corner(button,UDim.new(0,10))
+    local thumbnail=ctx.make("ImageLabel",{Name="ItemSkinPreview",Position=UDim2.fromOffset(8,8),
+        Size=UDim2.fromOffset(68,96),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+        ScaleType=Enum.ScaleType.Fit,ZIndex=4},button)
+    ctx.corner(thumbnail,UDim.new(0,8))
+    local name=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,14),Size=UDim2.new(1,-96,0,20),
+        TextSize=15,ZIndex=4},button)
+    ctx.localize(name,"itemskin.name")
+    local desc=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,36),Size=UDim2.new(1,-96,0,32),
+        TextSize=12,TextColor3=ctx.colors.dim,TextWrapped=true,ZIndex=4},button)
+    ctx.localize(desc,"itemskin.desc")
+    local chip=ctx.make("TextLabel",{Name="ItemSkinStatus",Position=UDim2.new(0,88,1,-32),
+        Size=UDim2.fromOffset(165,22),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+        TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},button)
+    ctx.corner(chip,UDim.new(1,0))
+    local rotateButton=ctx.make("TextButton",{Name="ItemSkinRotate",Position=UDim2.fromOffset(12,129),
+        Size=UDim2.fromOffset(150,25),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+        TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
+    ctx.corner(rotateButton,UDim.new(0,8))
+    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,157),Size=UDim2.new(1,-24,0,22),
+        TextWrapped=true,TextSize=10,TextColor3=ctx.colors.sub,ZIndex=3},card)
     ctx.localize(hint,"itemskin.hint")
     local function label(key,detail)
-        button.Text=ctx.L(key)..(detail and (": "..detail) or "")
+        chip.Text=ctx.L(key)..(detail and (": "..detail) or "")
     end
     label("itemskin.button")
-    local function prepare()
-        if asset then return asset end
+    local function ensureCache()
         if type(writefile)~="function" or type(makefolder)~="function" or type(isfolder)~="function"
             or type(getcustomasset)~="function" then error("writefile/getcustomasset",0) end
-        local data=Loader.fetch("models/rubber_item_v1.mesh")
-        if type(data)~="string" or #data~=256105 or data:sub(1,13)~="version 2.00\n" then error("mesh file",0) end
         if not isfolder(rootDir) then makefolder(rootDir) end
         if not isfolder(rootDir.."/cache") then makefolder(rootDir.."/cache") end
         if not isfolder(cacheDir) then makefolder(cacheDir) end
+    end
+    local thumbnailRequested=false
+    local function loadThumbnail()
+        if closed or thumbnailRequested then return end
+        thumbnailRequested=true
+        task.spawn(function()
+            local ok,url=pcall(function()
+                ensureCache()
+                local data=Loader.fetch("models/rubber_item_preview_v1.png")
+                if type(data)~="string" or data:sub(1,8)~="\137PNG\r\n\26\n" then error("preview file",0) end
+                local path=cacheDir.."/preview.png";writefile(path,data)
+                local result=getcustomasset(path)
+                if type(result)~="string" or result=="" then error("getcustomasset",0) end
+                return result
+            end)
+            if closed then return end
+            if ok then thumbnail.Image=url else thumbnailRequested=false end
+        end)
+    end
+    local page=ctx.tabs[5].page
+    ctx.connect(page:GetPropertyChangedSignal("Visible"),function() if page.Visible then loadThumbnail() end end)
+    if page.Visible then loadThumbnail() end
+    local angleIndex=1 -- 90 degrees: rotate the earlier sideways alignment
+    local function paintAngle() rotateButton.Text=ctx.L("itemskin.rotate")..tostring(angleIndex*90).."°" end
+    paintAngle()
+    local function prepare()
+        if asset then return asset end
+        ensureCache()
+        local data=Loader.fetch("models/rubber_item_v1.mesh")
+        if type(data)~="string" or #data~=256105 or data:sub(1,13)~="version 2.00\n" then error("mesh file",0) end
         writefile(meshPath,data)
         local url=getcustomasset(meshPath)
         if type(url)~="string" or url=="" then error("getcustomasset",0) end
@@ -108,25 +155,40 @@ return function(ctx,scroll)
         end
         return groups
     end
+    local unitSize=Vector3.new(1,1,1)
+    local function offset()
+        return CFrame.Angles(0,angleIndex*math.pi/2,0)*CFrame.new(0,0,-0.65)*CFrame.Angles(-math.pi/2,0,0)
+    end
     function adapter.create(anchor)
         local carrier
         local ok,result=pcall(function()
             carrier=Instance.new("Part");carrier.Name="ShitaroItemSkin"
-            carrier.Size=Vector3.new(1,1,1);carrier.CanCollide=false;carrier.CanTouch=false;carrier.CanQuery=false
+            carrier.Size=unitSize;carrier.CanCollide=false;carrier.CanTouch=false;carrier.CanQuery=false
             carrier.Massless=true;carrier.Anchored=false;carrier.Material=Enum.Material.SmoothPlastic
             carrier.Color=Color3.fromRGB(208,125,130)
-            local offset=CFrame.new(0,0,-0.65)*CFrame.Angles(-math.pi/2,0,0)
-            carrier.CFrame=anchor.CFrame*offset
-            local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.FileMesh;mesh.MeshId=asset;mesh.Parent=carrier
-            local weld=Instance.new("Weld");weld.Part0=anchor;weld.Part1=carrier;weld.C0=offset;weld.Parent=carrier
-            carrier.Parent=anchor
-            return carrier
+            local initial=offset()
+            carrier.CFrame=anchor.CFrame*initial
+            local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.FileMesh;mesh.MeshId=asset
+            mesh.Scale=unitSize;mesh.Parent=carrier
+            local weld=Instance.new("Weld");weld.Part0=anchor;weld.Part1=carrier;weld.C0=initial;weld.Parent=carrier
+            -- Outside the character: Humanoid body scaling should not resize it.
+            carrier.Parent=Workspace
+            return {part=carrier,mesh=mesh,weld=weld,angle=angleIndex}
         end)
         if not ok then if carrier then pcall(function() carrier:Destroy() end) end;error(result) end
         return result
     end
-    function adapter.valid(visual,anchor) return visual and visual.Parent==anchor and anchor.Parent~=nil end
-    function adapter.destroy(visual) visual:Destroy() end
+    function adapter.valid(visual,anchor)
+        return visual and visual.part and visual.part.Parent==Workspace and anchor.Parent~=nil
+            and visual.mesh and visual.mesh.Parent==visual.part and visual.weld and visual.weld.Parent==visual.part
+            and visual.weld.Part0==anchor
+    end
+    function adapter.update(visual)
+        if visual.angle~=angleIndex then visual.weld.C0=offset();visual.angle=angleIndex end
+        if visual.part.Size~=unitSize then visual.part.Size=unitSize end
+        if visual.mesh.Scale~=unitSize then visual.mesh.Scale=unitSize end
+    end
+    function adapter.destroy(visual) visual.part:Destroy() end
     function adapter.hide(part)
         local old=part.LocalTransparencyModifier
         part.LocalTransparencyModifier=1
@@ -137,6 +199,13 @@ return function(ctx,scroll)
         if part.Parent and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
     end
     local controller=Loader.module("core/item_skin_controller.lua")(adapter)
+    ctx.connect(rotateButton.Activated,function()
+        angleIndex=(angleIndex+1)%4;paintAngle()
+        if controller.enabled then
+            local ok=pcall(controller.step)
+            if not ok then controller.setEnabled(false);label("itemskin.fail") end
+        end
+    end)
     local function disable()
         generation=generation+1;preparing=false;controller.setEnabled(false);label("itemskin.button")
     end

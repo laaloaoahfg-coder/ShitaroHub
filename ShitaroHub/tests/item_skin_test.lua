@@ -24,4 +24,11 @@ local cameraItem={};groups={{id=item,anchor=anchor,parts={part}},{id=cameraItem,
 c.step();assert(created==5 and part.opacity==1 and part2.opacity==1)
 c.shutdown();assert(destroyed==5 and part.opacity==0.2 and part2.opacity==0.7,"shutdown clears all")
 c.setEnabled(true);c.step();assert(created==5,"shutdown is final")
+-- A broken rotation/scale update must restore the item, not leave it hidden.
+local updateFailure=false;adapter.update=function() if updateFailure then error("broken weld") end end
+local d=create(adapter);groups={{id=item,anchor=anchor,parts={part}}};d.setEnabled(true)
+assert(part.opacity==1)
+updateFailure=true;d.step();assert(part.opacity==0.2,"update error restores original")
+updateFailure=false;d.step();assert(part.opacity==1,"visual may be recreated")
+d.shutdown();assert(part.opacity==0.2)
 io.write("PASS: item skin lifecycle, restoration and failures\n")
