@@ -10,3 +10,5 @@
 
 Пересобрать `.pack` из `.glb`:
 `python3 tools/build_angel_pack.py angel.glb front.png models/angel_v2.pack` (нужны numpy и Pillow).
+
+- `rubber_model_v2.glb` — исходная модель предмета; `rubber_item_v1.mesh` — упрощённая версия для Roblox, создаётся `tools/build_item_mesh.py` (numpy и fast-simplification).

@@ -134,6 +134,8 @@ xpcall(function()
     -- UI -----------------------------------------------------------------------
 
     local skinScroll = pageScroll(tabs[5].page, "SkinsScroll")
+    -- Stack the two skin panels instead of placing the second off-screen.
+    ctx.panelWidths[skinScroll] = 350
     local card, holder = previewPanel(skinScroll, "skins.panel", 1, 10)
 
     local modelCard = make("TextButton", {
@@ -1433,6 +1435,12 @@ xpcall(function()
         state.enabled = false
         pcall(removeSkin)
     end)
+
+    -- Independent held-item skin; does not alter the player model card.
+    local itemOk,itemErr=pcall(function()
+        Loader.module("modules/item_skin.lua")(ctx,skinScroll)
+    end)
+    if not itemOk then warn("[shitaro/item-skin] "..tostring(itemErr)) end
 
     -- the card is taller than a row panel: tell the layout
     holder.Size = UDim2.fromOffset(240, 22 + 300)
