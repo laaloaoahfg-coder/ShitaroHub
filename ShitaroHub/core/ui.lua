@@ -117,8 +117,32 @@ local icons = {
 -- UICorner affects a surface, not its descendants, so round each visible
 -- surface and every button (including buttons whose fill appears on hover).
 local menuRoot
+-- Set the shorthand and, where supported, all four individual radii. Older
+-- clients do not expose those properties, so the shorthand remains enough.
+local function setCornerRadius(round, radius)
+    round.CornerRadius = radius
+    pcall(function()
+        round.TopLeftRadius = radius
+        round.TopRightRadius = radius
+        round.BottomLeftRadius = radius
+        round.BottomRightRadius = radius
+    end)
+end
+
 local function inMenu(object)
     return menuRoot ~= nil and (object == menuRoot or object:IsDescendantOf(menuRoot))
+end
+
+-- Scale-based radii remain visible when the menu is resized or UIScale changes.
+local function menuRadius(object)
+    if object.Name == "Menu" or object.Name == "ShutdownConfirm" then
+        return UDim.new(0.09, 0)
+    end
+    if object:IsA("GuiButton") then
+        local height = object.Size.Y
+        return UDim.new(height.Scale == 0 and height.Offset > 50 and 0.16 or 0.5, 0)
+    end
+    return UDim.new(0.16, 0)
 end
 
 local function make(class, properties, parent)
@@ -150,8 +174,8 @@ local function make(class, properties, parent)
     if object:IsA("GuiObject") and inMenu(object)
         and (object:IsA("GuiButton") or object.BackgroundTransparency < 1) then
         local round = Instance.new("UICorner")
-        round.CornerRadius = UDim.new(0, 20)
         round.Parent = object
+        setCornerRadius(round, menuRadius(object))
     end
     return object
 end
@@ -163,9 +187,9 @@ local function corner(parent, radius)
         round = make("UICorner", {}, parent)
     end
     if inMenu(parent) and radius.Scale == 0 then
-        radius = UDim.new(0, math.max(20, radius.Offset))
+        radius = menuRadius(parent)
     end
-    round.CornerRadius = radius
+    setCornerRadius(round, radius)
     return round
 end
 
@@ -419,22 +443,11 @@ local header = make("Frame", {
     Size = UDim2.new(1, 0, 0, 40),
 }, window)
 
-local tintClip = make("Frame", {
-    Size = UDim2.fromScale(1, 1),
-    ClipsDescendants = true,
-}, header)
-
-local tint = make("Frame", {
-    Size = UDim2.new(1, 0, 1, 12),
-    BackgroundColor3 = Color3.new(1, 1, 1),
-    BackgroundTransparency = 0.976,
-}, tintClip)
-
-corner(tint, UDim.new(0, 10))
-
+-- UICorner does not clip children. A full-width header tint used to paint
+-- over the rounded window corners, so leave the header surface transparent.
 make("Frame", {
-    Position = UDim2.fromOffset(0, 40),
-    Size = UDim2.new(1, 0, 0, 1),
+    Position = UDim2.fromOffset(20, 40),
+    Size = UDim2.new(1, -40, 0, 1),
     BackgroundColor3 = Color3.new(1, 1, 1),
     BackgroundTransparency = 0.94,
 }, window)
@@ -454,7 +467,8 @@ local titleRow = make("Frame", {
 row(titleRow, 8)
 
 make("TextLabel", {
-    Text = "shitaro",
+    Name = "MenuVersion",
+    Text = "shitaro · r3",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -1452,7 +1466,7 @@ local function openLanguageMenu()
 
     -- keep the surface in sync with the menu every time it opens
     refreshLanguageSurface()
-    languageCorner.CornerRadius = UDim.new(0, 20 * scale)
+    setCornerRadius(languageCorner, UDim.new(0.12, 0))
 
     clearLanguageItems()
 
@@ -2418,7 +2432,7 @@ local function layoutPreview()
                     10
                 )
 
-            panel.Size = UDim2.fromOffset(available, panel.Size.Y.Offset)
+            panel.Size = UDim2.fromOffset(narrow and available or columnWidth, panel.Size.Y.Offset)
 
             if narrow then
                 y = y + panel.Size.Y.Offset
@@ -2464,10 +2478,7 @@ local function layoutNavigation()
         and Enum.AutomaticSize.None
         or Enum.AutomaticSize.X
 
-    navCorner.CornerRadius = UDim.new(
-        0,
-        narrow and 20 or math.floor(navHeight / 2)
-    )
+    setCornerRadius(navCorner, UDim.new(narrow and 0.3 or 0.5, 0))
 
     body.Size = UDim2.new(
         1, 0,
