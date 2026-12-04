@@ -113,6 +113,14 @@ local icons = {
     clock = 136533241128438,
 }
 
+-- Only style the hub's own ScreenGui, never the aim/ESP overlay ScreenGuis.
+-- UICorner affects a surface, not its descendants, so round each visible
+-- surface and every button (including buttons whose fill appears on hover).
+local menuRoot
+local function inMenu(object)
+    return menuRoot ~= nil and (object == menuRoot or object:IsDescendantOf(menuRoot))
+end
+
 local function make(class, properties, parent)
     local object = Instance.new(class)
 
@@ -139,13 +147,26 @@ local function make(class, properties, parent)
     end
 
     object.Parent = parent
+    if object:IsA("GuiObject") and inMenu(object)
+        and (object:IsA("GuiButton") or object.BackgroundTransparency < 1) then
+        local round = Instance.new("UICorner")
+        round.CornerRadius = UDim.new(0, 20)
+        round.Parent = object
+    end
     return object
 end
 
 local function corner(parent, radius)
-    return make("UICorner", {
-        CornerRadius = radius,
-    }, parent)
+    -- Reuse the automatic corner: duplicate UICorners render unpredictably.
+    local round = parent:FindFirstChildOfClass("UICorner")
+    if not round then
+        round = make("UICorner", {}, parent)
+    end
+    if inMenu(parent) and radius.Scale == 0 then
+        radius = UDim.new(0, math.max(20, radius.Offset))
+    end
+    round.CornerRadius = radius
+    return round
 end
 
 local function stroke(parent, transparency)
@@ -359,6 +380,7 @@ local gui = make("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     DisplayOrder = 10000,
 }, playerGui)
+menuRoot = gui
 
 local connections = {}
 
@@ -1430,7 +1452,7 @@ local function openLanguageMenu()
 
     -- keep the surface in sync with the menu every time it opens
     refreshLanguageSurface()
-    languageCorner.CornerRadius = UDim.new(0, 10 * scale)
+    languageCorner.CornerRadius = UDim.new(0, 20 * scale)
 
     clearLanguageItems()
 
@@ -2444,7 +2466,7 @@ local function layoutNavigation()
 
     navCorner.CornerRadius = UDim.new(
         0,
-        narrow and 12 or math.floor(navHeight / 2)
+        narrow and 20 or math.floor(navHeight / 2)
     )
 
     body.Size = UDim2.new(
