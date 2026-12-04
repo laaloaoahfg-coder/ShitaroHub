@@ -38,27 +38,27 @@ function players:GetPlayers()return {player,other}end
 function players:GetPlayerFromCharacter(model)if model==enemyChar then return other end end
 local uis={InputBegan=signal(),InputEnded=signal()};function uis:GetFocusedTextBox()return nil end
 local gui={Destroying=signal()};local hb=signal();local links={};local fakeTime=0;local oldClock=os.clock;os.clock=function()return fakeTime end
-local files={["ShitaroHub/sounds/hit_sound.mp3"]=true,["ShitaroHub/sounds/selected.txt"]=true,["ShitaroHub/sounds/custom.ogg"]=true}
-isfile=function(path)return files[path]==true end
-readfile=function(path)assert(path:find("selected.txt",1,true));return "custom.ogg" end
-getcustomasset=function(path)assert(files[path]);return "asset://"..path end
-listfiles=function()return {"ShitaroHub/sounds/custom.ogg","ShitaroHub/sounds/hit_sound.mp3","outside/secret.mp3"}end
+local file=assert(io.open("assets/hit_sound_v1.mp3","rb"));local bytes=file:read("*a");file:close()
+assert(#bytes>1000 and #bytes<1024*1024,"bundled audio exists")
+local fetches,writes=0,0
+isfolder=function()return true end;makefolder=function()end
+writefile=function(path,data) assert(path=="ShitaroHub/cache/hit_sound_v1/hit_sound_v1.mp3" and data==bytes);writes=writes+1 end
+getcustomasset=function(path)assert(path=="ShitaroHub/cache/hit_sound_v1/hit_sound_v1.mp3");return "asset://bundled" end
 getgenv=function()return {}end
+local queued={};task={spawn=function(fn)queued[#queued+1]=fn end}
+local function runTask() local fn=table.remove(queued,1);assert(fn);fn() end
 local ctx={Players=players,player=player,uiState={},UserInputService=uis,gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={text={},sub={}},
-    Loader={module=function(p)return assert(loadfile(p))()end},previewPanel=function()return {}end,
-    make=object,corner=function()end,localize=function()end,L=function(k)return k end,
+    Loader={module=function(p)return assert(loadfile(p))()end,fetch=function(p)assert(p=="assets/hit_sound_v1.mp3");fetches=fetches+1;return bytes end},
+    previewPanel=function()return {}end,make=object,corner=function()end,localize=function()end,L=function(k)return k end,
     connect=function(sig,fn)local link=sig:Connect(fn);links[#links+1]=link;return link end}
 assert(loadfile("modules/hit_sound.lua"))()(ctx,{})
-local toggle,choose,apply,test,path,status=controls.HitSoundToggle,controls.HitSoundChoose,controls.HitSoundApply,controls.HitSoundTest,controls.HitSoundPath,controls.HitSoundStatus
-assert(path.Text=="hit_sound.mp3" and #soundCreated==0)
-choose.Activated:Fire();assert(path.Text=="custom.ogg","helper selection")
-choose.Activated:Fire();assert(path.Text=="custom.ogg","list first file")
-choose.Activated:Fire();assert(path.Text=="hit_sound.mp3","list next file")
-path.Text="../private.mp3";apply.Activated:Fire();assert(#soundCreated==0 and status.Text=="hitsound.missing","unsafe path rejected")
-path.Text="hit_sound.mp3";apply.Activated:Fire();local sound=soundCreated[1]
-assert(sound and sound.SoundId=="asset://ShitaroHub/sounds/hit_sound.mp3" and status.Text=="hitsound.ready")
-test.Activated:Fire();assert(sound.plays==1,"test plays")
-toggle.Activated:Fire();assert(toggle.Text=="hitsound.on")
+local toggle,test,status=controls.HitSoundToggle,controls.HitSoundTest,controls.HitSoundStatus
+assert(not controls.HitSoundChoose and not controls.HitSoundApply and not controls.HitSoundPath,"no custom file UI")
+assert(#soundCreated==0 and fetches==0,"disabled and lazy by default")
+test.Activated:Fire();assert(status.Text=="hitsound.loading" and #queued==1 and #soundCreated==0)
+runTask();local sound=soundCreated[1]
+assert(fetches==1 and writes==1 and sound.SoundId=="asset://bundled" and sound.plays==1 and status.Text=="hitsound.ready","fetches bundled sound and tests")
+toggle.Activated:Fire();assert(toggle.Text=="hitsound.on" and fetches==1,"reuses sound")
 fakeTime=1;uis.InputBegan:Fire({UserInputType="MouseButton1"},false);hum.Health=90;hum.HealthChanged:Fire(90)
 assert(sound.plays==2,"recent shot + target health drop produces cue")
 hum.Health=80;hum.HealthChanged:Fire(80);assert(sound.plays==2,"unmarked health drop ignored")
@@ -76,5 +76,21 @@ tool.Activated:Fire();hum.Health=90;hum.HealthChanged:Fire(90);assert(sound.play
 toggle.Activated:Fire();assert(not hum.HealthChanged.items[1].on,"disable immediately disconnects")
 for _,link in ipairs(links) do link:Disconnect() end
 gui.Destroying:Fire();assert(sound.destroyed,"destroy cleans sound despite shared disconnection")
+-- A delayed download must not enable or create sound after cancellation.
+local gui2={Destroying=signal()};ctx.gui=gui2
+assert(loadfile("modules/hit_sound.lua"))()(ctx,{})
+local toggle2,status2=controls.HitSoundToggle,controls.HitSoundStatus
+local before=#soundCreated
+toggle2.Activated:Fire();assert(#queued==1 and status2.Text=="hitsound.loading")
+toggle2.Activated:Fire();assert(status2.Text=="hitsound.off")
+runTask();assert(#soundCreated==before,"canceled request is inert")
+-- An unsupported executor or invalid payload fails without enabling sound.
+local originalAsset=getcustomasset;getcustomasset=nil
+toggle2.Activated:Fire();runTask();assert(status2.Text=="hitsound.missing" and #soundCreated==before)
+getcustomasset=originalAsset
+local originalFetch=ctx.Loader.fetch;ctx.Loader.fetch=function()return string.rep("x",2000) end
+toggle2.Activated:Fire();runTask();assert(status2.Text=="hitsound.missing" and #soundCreated==before)
+ctx.Loader.fetch=originalFetch
+toggle2.Activated:Fire();gui2.Destroying:Fire();runTask();assert(#soundCreated==before,"closing during download cancels sound")
 os.clock=oldClock
-io.write("PASS: custom hit-sound UI, approximate hit tracking and cleanup\n")
+io.write("PASS: bundled hit-sound UI, approximate hit tracking and cleanup\n")

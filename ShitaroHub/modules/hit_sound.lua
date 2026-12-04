@@ -1,122 +1,94 @@
--- Local-only approximate hit sound. No remotes, hooks, or native dialog calls.
+-- Built-in local-only approximate hit sound. No remotes or hooks.
 return function(ctx,scroll)
     local Players,player,ui=ctx.Players,ctx.player,ctx.uiState
     local UIS,Loader=ctx.UserInputService,ctx.Loader
     local Workspace=game:GetService("Workspace")
     local soundService=game:GetService("SoundService")
     local config=(getgenv and getgenv().ShitaroConfig) or {}
-    local folder=(config.Folder or "ShitaroHub").."/sounds"
+    local rootDir=config.Folder or "ShitaroHub"
+    local cacheDir=rootDir.."/cache/hit_sound_v1"
+    local cacheFile=cacheDir.."/hit_sound_v1.mp3"
     local strings={
         en={ ["hitsound.panel"]="hit sound (approx.)",["hitsound.off"]="hit sound: off",
-            ["hitsound.on"]="hit sound: on",["hitsound.choose"]="choose file",["hitsound.apply"]="load",
-            ["hitsound.test"]="test",["hitsound.hint"]="Place audio in ShitaroHub/sounds. Hits are estimated.",
-            ["hitsound.ready"]="loaded (test playback)",["hitsound.missing"]="audio unavailable",
-            ["hitsound.noFiles"]="no audio files found",["hitsound.empty"]="load an audio file first" },
+            ["hitsound.on"]="hit sound: on",["hitsound.loading"]="loading sound...",
+            ["hitsound.test"]="test sound",["hitsound.hint"]="Built-in sound; hits are estimated and may be wrong.",
+            ["hitsound.ready"]="ready (test playback)",["hitsound.missing"]="sound unavailable" },
         ru={ ["hitsound.panel"]="звук попадания (примерно)",["hitsound.off"]="звук попадания: выкл",
-            ["hitsound.on"]="звук попадания: вкл",["hitsound.choose"]="выбрать файл",["hitsound.apply"]="загрузить",
-            ["hitsound.test"]="проверить",["hitsound.hint"]="Положите аудио в ShitaroHub/sounds. Попадание определяется приблизительно.",
-            ["hitsound.ready"]="загружено (проверьте звук)",["hitsound.missing"]="аудио недоступно",
-            ["hitsound.noFiles"]="аудиофайлы не найдены",["hitsound.empty"]="сначала загрузите аудио" },
+            ["hitsound.on"]="звук попадания: вкл",["hitsound.loading"]="загрузка звука...",
+            ["hitsound.test"]="проверить звук",["hitsound.hint"]="Встроенный звук; попадания определяются приблизительно.",
+            ["hitsound.ready"]="готово (проверьте звук)",["hitsound.missing"]="звук недоступен" },
     }
     for lang,pack in pairs(strings) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
-    local card=ctx.previewPanel(scroll,"hitsound.panel",2,6)
+    local card=ctx.previewPanel(scroll,"hitsound.panel",2,4)
     local function button(name,y,x,w,key)
         local b=ctx.make("TextButton",{Name=name,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,26),
             BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.9,TextSize=11,
             TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
         ctx.corner(b,UDim.new(0,8));ctx.localize(b,key);return b
     end
-    local toggle=button("HitSoundToggle",6,12,220,"hitsound.off")
-    local choose=button("HitSoundChoose",39,12,100,"hitsound.choose")
-    local apply=button("HitSoundApply",39,118,82,"hitsound.apply")
-    local test=button("HitSoundTest",39,206,82,"hitsound.test")
-    local pathBox=ctx.make("TextBox",{Name="HitSoundPath",Position=UDim2.fromOffset(12,71),
-        Size=UDim2.new(1,-24,0,25),Text="hit_sound.mp3",ClearTextOnFocus=false,TextSize=11,
-        BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.9,TextColor3=ctx.colors.text,ZIndex=4},card)
-    ctx.corner(pathBox,UDim.new(0,6))
-    local status=ctx.make("TextLabel",{Name="HitSoundStatus",Position=UDim2.fromOffset(12,101),
+    local toggle=button("HitSoundToggle",6,12,200,"hitsound.off")
+    local test=button("HitSoundTest",39,12,150,"hitsound.test")
+    local status=ctx.make("TextLabel",{Name="HitSoundStatus",Position=UDim2.fromOffset(12,70),
         Size=UDim2.new(1,-24,0,22),TextSize=11,TextColor3=ctx.colors.sub,TextWrapped=true,ZIndex=3},card)
-    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,128),Size=UDim2.new(1,-24,0,50),
+    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,93),Size=UDim2.new(1,-24,0,27),
         TextSize=11,TextColor3=ctx.colors.sub,TextWrapped=true,ZIndex=3},card)
     ctx.localize(hint,"hitsound.hint")
     local function show(key) status.Text=ctx.L(key) end
-    local function filename(name)
-        if type(name)~="string" or #name==0 or #name>120 or name:find("[/\\:]") or name:find("..",1,true) then return nil end
-        local ext=name:match("%.([^%.]+)$");ext=ext and ext:lower()
-        if ext~="mp3" and ext~="ogg" and ext~="wav" and ext~="flac" then return nil end
-        return name
-    end
-    local sound,closed;local selectedIndex=0;local lastSelected
+    local sound,closed,busy,generation=nil,false,false,0
     local reconcile,shot,clearWatches
     local firing=false
     local hit=Loader.module("core/hit_sound_controller.lua")({play=function()
         if sound then pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end) end
     end})
-    local function safeAudio()
-        local name=filename(pathBox.Text)
-        if not name or type(isfile)~="function" or type(getcustomasset)~="function" then return false end
-        local path=folder.."/"..name
-        local ok,result=pcall(function()
-            if not isfile(path) then return nil end
-            local asset=getcustomasset(path)
-            if type(asset)~="string" or asset=="" then return nil end
-            local s=Instance.new("Sound")
-            local loaded,err=pcall(function() s.Name="ShitaroHitSound";s.SoundId=asset;s.Volume=.7;s.Looped=false;s.Parent=soundService end)
-            if not loaded then s:Destroy();error(err) end
-            return s
-        end)
-        if not ok or not result then return false end
-        if sound then pcall(function() sound:Destroy() end) end
-        sound=result;return true
-    end
-    local function readSelection()
-        if type(readfile)~="function" or type(isfile)~="function" then return nil end
-        local ok,result=pcall(function()
-            local path=folder.."/selected.txt"
-            if not isfile(path) then return nil end
-            return filename((readfile(path):gsub("[\r\n]+$","")))
-        end)
-        return ok and result or nil
-    end
-    local function candidates()
-        local out,seen={},{}
-        if type(listfiles)~="function" then return out end
-        local ok,files=pcall(listfiles,folder)
-        if not ok or type(files)~="table" then return out end
-        for _,path in ipairs(files) do
-            if type(path)=="string" then
-                local normalized=path:gsub("\\","/")
-                -- Accept only entries from this exact workspace directory.
-                local prefix=folder:gsub("\\","/").."/"
-                if normalized:sub(1,#prefix)==prefix then
-                    local name=filename(normalized:sub(#prefix+1))
-                    if name and not seen[name] then seen[name]=true;out[#out+1]=name end
-                end
-            end
+    local function fetchAsset()
+        if type(writefile)~="function" or type(makefolder)~="function" or type(isfolder)~="function"
+            or type(getcustomasset)~="function" then error("unsupported executor",0) end
+        local data=Loader.fetch("assets/hit_sound_v1.mp3")
+        if type(data)~="string" or #data<1000 or #data>1024*1024 or data:sub(1,3)~="ID3" then
+            error("invalid sound",0)
         end
-        table.sort(out);return out
+        if not isfolder(rootDir) then makefolder(rootDir) end
+        if not isfolder(rootDir.."/cache") then makefolder(rootDir.."/cache") end
+        if not isfolder(cacheDir) then makefolder(cacheDir) end
+        writefile(cacheFile,data)
+        local asset=getcustomasset(cacheFile)
+        if type(asset)~="string" or asset=="" then error("getcustomasset",0) end
+        return asset
     end
-    ctx.connect(choose.Activated,function()
-        local selected=readSelection()
-        if selected and selected~=lastSelected then lastSelected=selected;pathBox.Text=selected;return end
-        local files=candidates()
-        if #files>0 then selectedIndex=selectedIndex%#files+1;pathBox.Text=files[selectedIndex];return end
-        if selected then pathBox.Text=selected else show("hitsound.noFiles") end
-    end)
-    ctx.connect(apply.Activated,function() if safeAudio() then show("hitsound.ready") else show("hitsound.missing") end end)
+    local function withSound(action)
+        if closed or busy then return end
+        if sound then action();return end
+        busy=true;generation=generation+1;local ticket=generation;show("hitsound.loading")
+        task.spawn(function()
+            local ok,asset=pcall(fetchAsset)
+            if closed or ticket~=generation then return end
+            busy=false
+            if not ok then show("hitsound.missing");return end
+            local s
+            local made=pcall(function()
+                s=Instance.new("Sound");s.Name="ShitaroHitSound";s.SoundId=asset
+                s.Volume=.7;s.Looped=false;s.Parent=soundService
+            end)
+            if not made then if s then pcall(function() s:Destroy() end) end;show("hitsound.missing");return end
+            sound=s;show("hitsound.ready");action()
+        end)
+    end
     ctx.connect(test.Activated,function()
-        if not sound then show("hitsound.empty");return end
-        local ok=pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end)
-        if not ok then show("hitsound.missing") end
+        withSound(function()
+            local ok=pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end)
+            if not ok then show("hitsound.missing") end
+        end)
     end)
     ctx.connect(toggle.Activated,function()
+        if busy then generation=generation+1;busy=false;show("hitsound.off");return end
         if hit.enabled then
             hit.setEnabled(false);firing=false;if clearWatches then clearWatches() end
             toggle.Text=ctx.L("hitsound.off");return
         end
-        if not sound and not safeAudio() then show("hitsound.empty");return end
-        hit.setEnabled(true);toggle.Text=ctx.L("hitsound.on")
-        if reconcile then pcall(reconcile) end
+        withSound(function()
+            hit.setEnabled(true);toggle.Text=ctx.L("hitsound.on")
+            if reconcile then pcall(reconcile) end
+        end)
     end)
     local watches,tools={},{}
     clearWatches=function()
@@ -220,7 +192,7 @@ return function(ctx,scroll)
         if firing and not UIS:GetFocusedTextBox() and now-lastShot>=.12 then lastShot=now;shot() end
     end)
     ctx.gui.Destroying:Connect(function()
-        closed=true;firing=false;hit.shutdown();clearWatches()
+        closed=true;generation=generation+1;firing=false;hit.shutdown();clearWatches()
         if sound then pcall(function() sound:Destroy() end);sound=nil end
     end)
 end
