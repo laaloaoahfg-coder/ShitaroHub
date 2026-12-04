@@ -458,7 +458,8 @@ local dragHandle = make("TextButton", {
 }, header)
 
 local titleRow = make("Frame", {
-    Position = UDim2.fromOffset(14, 0),
+    -- Keep the title inside the window's curved upper-left edge.
+    Position = UDim2.fromOffset(32, 0),
     Size = UDim2.fromOffset(0, 40),
     AutomaticSize = Enum.AutomaticSize.X,
     ZIndex = 2,
@@ -468,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r4",
+    Text = "shitaro · r5",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -551,8 +552,9 @@ local openShutdownConfirm
 local closeButton = make("TextButton", {
     Name = "CloseButton",
     AnchorPoint = Vector2.new(1, 0.5),
-    Position = UDim2.new(1, -12, 0.5, 0),
-    Size = UDim2.fromOffset(24, 24),
+    -- Inset the close button from the curved upper-right edge.
+    Position = UDim2.new(1, -32, 0.5, 0),
+    Size = UDim2.fromOffset(26, 26),
     BackgroundColor3 = Color3.new(1, 1, 1),
     BackgroundTransparency = 0.952,
     AutoButtonColor = false,
@@ -1342,8 +1344,8 @@ refreshLanguageValue()
 
 -- Language dropdown (the "curtain"). It lists every language except the
 -- active one: with EN selected it offers "русский", after the switch it
--- offers "english". Parented to the window so the scrolling frame / card
--- clipping cannot cut it off, and it inherits the menu surface colour.
+-- offers "english". Parented to the ScreenGui so scrolling/card clipping
+-- cannot cut it off; it inherits the menu surface colour.
 
 local curtainColor, curtainTransparency = languageSurface()
 
@@ -1444,8 +1446,8 @@ local function openLanguageMenu()
     local fieldPosition = languageField.AbsolutePosition
     local fieldSize = languageField.AbsoluteSize
 
-    -- Always drop below the field: top-left anchor, so the height animation
-    -- grows downwards and the top edge never moves.
+    -- Drop below the field. Lay out at final size before showing it: UICorner
+    -- does not clip children to its curve during the old height animation.
     languageMenu.AnchorPoint = Vector2.new(0, 0)
     languageMenu.Size = UDim2.fromOffset(fieldSize.X, 0)
     pinToScreen(
@@ -1469,7 +1471,7 @@ local function openLanguageMenu()
 
     -- keep the surface in sync with the menu every time it opens
     refreshLanguageSurface()
-    setCornerRadius(languageCorner, UDim.new(0.12, 0))
+    setCornerRadius(languageCorner, UDim.new(0.5, 0))
 
     clearLanguageItems()
 
@@ -1479,8 +1481,8 @@ local function openLanguageMenu()
         if id ~= currentLanguage then
             local item = make("TextButton", {
                 Name = id,
-                Position = UDim2.fromOffset(4 * scale, (4 + index * 28) * scale),
-                Size = UDim2.new(1, -8 * scale, 0, 26 * scale),
+                Position = UDim2.fromOffset(6 * scale, (6 + index * 28) * scale),
+                Size = UDim2.new(1, -12 * scale, 0, 28 * scale),
                 BackgroundColor3 = Color3.new(1, 1, 1),
                 BackgroundTransparency = 1,
                 ZIndex = 51,
@@ -1518,13 +1520,9 @@ local function openLanguageMenu()
         end
     end
 
-    local height = (4 + index * 28) * scale
-
+    local height = (12 + index * 28) * scale
+    languageMenu.Size = UDim2.fromOffset(fieldSize.X, height)
     languageMenu.Visible = true
-
-    animate(languageMenu, {
-        Size = UDim2.fromOffset(fieldSize.X, height),
-    }, 0.16)
 end
 
 connect(languageField.Activated, function()
@@ -2725,7 +2723,7 @@ local dialog = make("Frame", {
     Name = "ShutdownDialog",
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(330, 150),
+    Size = UDim2.fromOffset(380, 190),
     BackgroundColor3 = colors.bg,
     BackgroundTransparency = 0.02,
     ZIndex = 41,
@@ -2741,30 +2739,32 @@ end)
 localize(make("TextLabel", {
     Text = "",
     FontFace = fonts.bold,
-    TextSize = 13,
+    Name = "ShutdownTitle",
+    TextSize = 14,
     TextColor3 = colors.text,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Center,
-    Position = UDim2.fromOffset(16, 12),
-    Size = UDim2.new(1, -32, 0, 20),
+    Position = UDim2.fromOffset(26, 20),
+    Size = UDim2.new(1, -52, 0, 22),
     ZIndex = 41,
 }, dialog), "close.title")
 
 localize(make("TextLabel", {
     Text = "",
-    TextSize = 11,
+    Name = "ShutdownBody",
+    TextSize = 12,
     TextColor3 = colors.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top,
     TextWrapped = true,
-    Position = UDim2.fromOffset(16, 36),
-    Size = UDim2.new(1, -32, 0, 56),
+    Position = UDim2.fromOffset(26, 52),
+    Size = UDim2.new(1, -52, 0, 70),
     ZIndex = 41,
 }, dialog), "close.body")
 
 local actions = make("Frame", {
     AnchorPoint = Vector2.new(1, 1),
-    Position = UDim2.new(1, -16, 1, -14),
+    Position = UDim2.new(1, -26, 1, -22),
     Size = UDim2.fromOffset(0, 30),
     AutomaticSize = Enum.AutomaticSize.X,
     ZIndex = 41,
