@@ -264,6 +264,10 @@ return function(ctx)
     local _,hint=ctx.previewRow(card,9,"",true)
     hint.Size=UDim2.new(1,-24,1,0);hint.TextSize=11;hint.TextWrapped=true
     ctx.localize(hint,"movement.hint")
+    if ctx.UserInputService then
+        local ok,err=pcall(function() ctx.Loader.module("modules/hit_sound.lua")(ctx,scroll) end)
+        if not ok then warn("[shitaro/hit-sound] "..tostring(err)) end
+    end
     ctx.layoutPreview()
 
     connect(RunService.Heartbeat,function()

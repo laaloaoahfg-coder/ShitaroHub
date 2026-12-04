@@ -89,8 +89,8 @@ assert(initialPart.Parent==world and initialPart.Size[1]==1 and initialPart.Size
 for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==initialPart then initialMesh=o end end
 assert(initialMesh.Scale[1]==.35 and initialMesh.Scale[2]==.35,"mesh defaults to 35 percent scale")
 assert(math.abs(initialWeld.C0.a.b.args[3]-(-.65*.35))<0.00001,"offset follows size")
-assert(math.abs(initialWeld.C0.a.a.args[2]-math.pi/2)<0.00001,"default yaw is 90 degrees")
-rotate.Activated:Fire();assert(math.abs(initialWeld.C0.a.a.args[2]-math.pi)<0.00001 and initialWeld.Parent==initialPart,"rotation updates without replacing")
+assert(math.abs(initialWeld.C0.a.a.args[2]-3*math.pi/2)<0.00001,"default yaw is 270 degrees")
+rotate.Activated:Fire();assert(math.abs(initialWeld.C0.a.a.args[2]-0)<0.00001 and initialWeld.Parent==initialPart,"rotation updates without replacing")
 initialPart.Size={2,2,2};initialMesh.Scale={2,2,2};time=10.5;hb:Fire()
 assert(initialPart.Size[1]==1 and initialMesh.Scale[1]==.35,"unexpected size changes corrected")
 sliders.ItemSkinSize.set(20,true)
@@ -105,7 +105,7 @@ local handle2=object("Part","Handle",tool2);handle2.CFrame=CFrame.new();player.C
 time=13;hb:Fire();assert(handle2.LocalTransparencyModifier==1,"respawn tool handled")
 local respawnWeld;for _,o in ipairs(objects) do if o.ClassName=="Weld" and o.Part0==handle2 then respawnWeld=o end end
 assert(respawnWeld and respawnWeld.Parent.Parent==world and respawnWeld.Parent.Size[1]==1
-    and math.abs(respawnWeld.C0.a.a.args[2]-math.pi)<0.00001,"respawn keeps scale and chosen rotation")
+    and math.abs(respawnWeld.C0.a.a.args[2]-0)<0.00001,"respawn keeps scale and chosen rotation")
 local respawnMesh;for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==respawnWeld.Parent then respawnMesh=o end end
 assert(respawnMesh.Scale[1]==.2,"chosen size persists across respawn")
 button.Activated:Fire();assert(nextGun.LocalTransparencyModifier==0 and handle2.LocalTransparencyModifier==0,"disable restores")

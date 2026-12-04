@@ -1,0 +1,13 @@
+local make=assert(loadfile("core/hit_sound_controller.lua"))()
+local plays=0;local c=make({play=function() plays=plays+1 end});local a,b={},{}
+c.shot(a,0);assert(not c.health(a,100,90,.1) and plays==0,"disabled")
+c.setEnabled(true);assert(not c.health(a,100,90,.2),"unassociated damage ignored")
+c.shot(a,1);assert(not c.health(b,100,50,1.1),"different target ignored")
+assert(not c.health(a,50,60,1.2),"healing ignored")
+assert(c.health(a,60,40,1.3) and plays==1,"observed health decrease after shot")
+assert(not c.health(a,40,30,1.4),"one cue per marked shot")
+c.shot(a,2);assert(not c.health(a,50,40,3.01),"expired shot")
+c.shot(a,4);c.forget(a);assert(not c.health(a,40,30,4.1),"respawn forgotten")
+c.shot(a,5);c.setEnabled(false);c.setEnabled(true);assert(not c.health(a,40,30,5.1),"disable clears pending")
+c.shutdown();c.setEnabled(true);c.shot(a,6);assert(not c.health(a,40,30,6.1) and plays==1,"shutdown is final")
+io.write("PASS: approximate hit cue filtering and cleanup\n")

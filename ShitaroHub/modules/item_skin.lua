@@ -100,7 +100,7 @@ return function(ctx,scroll)
     local page=ctx.tabs[5].page
     ctx.connect(page:GetPropertyChangedSignal("Visible"),function() if page.Visible then loadThumbnail() end end)
     if page.Visible then loadThumbnail() end
-    local angleIndex=1 -- 90 degrees: rotate the earlier sideways alignment
+    local angleIndex=3 -- the user-selected default of 270 degrees
     local function paintAngle() rotateButton.Text=ctx.L("itemskin.rotate")..tostring(angleIndex*90).."°" end
     paintAngle()
     local function prepare()
