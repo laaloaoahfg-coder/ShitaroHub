@@ -468,7 +468,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r3",
+    Text = "shitaro · r4",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -937,8 +937,8 @@ local function pageScroll(page, name)
         Name = name,
         Size = UDim2.fromScale(1, 1),
         CanvasSize = UDim2.fromOffset(0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollBarThickness = 2,
+        AutomaticCanvasSize = Enum.AutomaticSize.None,
+        ScrollBarThickness = 4,
         ScrollBarImageColor3 = colors.dim,
         ScrollingDirection = Enum.ScrollingDirection.Y,
     }, page)
@@ -950,6 +950,8 @@ local settingsScroll = pageScroll(tabs[6].page, "SettingsScroll")
 -- panels are tracked per scroll frame so each page lays out its own columns
 local panelGroups = {}
 local panelWidths = {}
+-- Some pages can use two independent columns when space permits.
+local panelColumns = {}
 
 -- Extra space a panel asks for above itself (default gap is 12 px).
 local panelGapBefore = {}
@@ -957,7 +959,7 @@ local panelGapBefore = {}
 local function previewPanel(parent, key, order, count)
     local holder = make("Frame", {
         Name = key,
-        Size = UDim2.fromOffset(240, 22 + count * 30),
+        Size = UDim2.fromOffset(240, 22 + count * 30 + 12),
         LayoutOrder = order,
     }, parent)
 
@@ -971,7 +973,7 @@ local function previewPanel(parent, key, order, count)
 
     local card = make("Frame", {
         Position = UDim2.fromOffset(0, 22),
-        Size = UDim2.new(1, 0, 0, count * 30),
+        Size = UDim2.new(1, 0, 0, count * 30 + 12),
         BackgroundColor3 = Color3.new(1, 1, 1),
         BackgroundTransparency = 0.958,
         ClipsDescendants = true,
@@ -993,7 +995,7 @@ end
 
 local function previewRow(card, index, name, enabled)
     local frame = make("Frame", {
-        Position = UDim2.fromOffset(0, (index - 1) * 30),
+        Position = UDim2.fromOffset(0, 6 + (index - 1) * 30),
         Size = UDim2.new(1, 0, 0, 30),
     }, card)
 
@@ -1008,6 +1010,7 @@ local function previewRow(card, index, name, enabled)
     local label = make("TextLabel", {
         Text = name,
         TextSize = 13,
+        TextWrapped = true,
         TextColor3 = enabled and colors.text or colors.faint,
         Position = UDim2.fromOffset(12, 0),
         Size = UDim2.new(0.48, -12, 1, 0),
@@ -2410,34 +2413,38 @@ local function layoutPreview()
     local columnWidth = (width - 36) / 3
 
     for parent, group in pairs(panelGroups) do
-        -- The space the cards actually get: on the settings page the right
-        -- docked colour panel already takes 370 px away, so "narrow" has to be
-        -- judged against the free area, not against the window width.
-        local available = panelWidths[parent] or (width - 20)
-        local narrow = available < 620
-
-        local y = 10
+        local available = math.min(panelWidths[parent] or (width - 20), width - 20)
+        local paired = panelColumns[parent] == 2 and width >= 680
+        local narrow = not paired and available < 620
+        local pairWidth = (width - 30) / 2
+        local y, bottom = 10, 0
 
         for index, panel in ipairs(group) do
-            -- The gap is the space this panel asks for *above itself*, so it
-            -- has to be applied before the panel is placed.
-            if narrow and index > 1 then
-                y = y + (panelGapBefore[panel] or 12)
+            local x, panelWidth, panelY
+            if paired then
+                x = 10 + ((index - 1) % 2) * (pairWidth + 10)
+                panelWidth = pairWidth
+                panelY = y
+            elseif narrow then
+                if index > 1 then y = y + (panelGapBefore[panel] or 12) end
+                x, panelWidth, panelY = 10, available, y
+            else
+                x, panelWidth, panelY = 10 + (index - 1) * (columnWidth + 8), columnWidth, 10
             end
-
-            panel.Position = narrow
-                and UDim2.fromOffset(10, y)
-                or UDim2.fromOffset(
-                    10 + (index - 1) * (columnWidth + 8),
-                    10
-                )
-
-            panel.Size = UDim2.fromOffset(narrow and available or columnWidth, panel.Size.Y.Offset)
-
-            if narrow then
-                y = y + panel.Size.Y.Offset
+            panel.Position = UDim2.fromOffset(x, panelY)
+            panel.Size = UDim2.fromOffset(panelWidth, panel.Size.Y.Offset)
+            bottom = math.max(bottom, panelY + panel.Size.Y.Offset)
+            if paired then
+                -- Two-column pages currently have two cards. If a later card is
+                -- added, advance past the taller previous row before placing it.
+                if index % 2 == 0 then y = bottom + 12 end
+            elseif narrow then
+                y = panelY + panel.Size.Y.Offset
             end
         end
+        -- Explicit canvas bounds also work for manually positioned panels and
+        -- leave enough room to scroll the last row clear of the navigation.
+        parent.CanvasSize = UDim2.fromOffset(0, bottom + 12)
     end
 end
 
@@ -2649,7 +2656,7 @@ do
         RunService = RunService, UserInputService = UserInputService,
         uiState = uiState, gui = gui, connect = connect, make = make,
         corner = corner, colors = colors, animate = animate,
-        window = window, tabs = tabs, panelWidths = panelWidths,
+        window = window, tabs = tabs, panelWidths = panelWidths, panelColumns = panelColumns,
         panelGapBefore = panelGapBefore, PANEL_RESERVE = PANEL_RESERVE,
         pageScroll = pageScroll, previewPanel = previewPanel,
         previewRow = previewRow, previewScroll = previewScroll,

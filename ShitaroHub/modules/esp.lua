@@ -2226,9 +2226,11 @@ xpcall(function()
     -- Menu: visuals tab --------------------------------------------------------
 
     local visualsScroll = pageScroll(tabs[3].page, "VisualsScroll")
+    -- Keep the left scroll area separate from the camera controls on the right.
+    visualsScroll.Size = UDim2.new(0, 430, 1, 0)
     panelWidths[visualsScroll] = window.Size.X.Offset - PANEL_RESERVE
 
-    local espCard = previewPanel(visualsScroll, "esp.panel", 1, #FEATURES + 2)
+    local espCard = previewPanel(visualsScroll, "esp.panel", 1, #FEATURES + 1)
 
     local filterCard, filterHolder =
         previewPanel(visualsScroll, "esp.filters", 2, 3)
@@ -2385,6 +2387,7 @@ xpcall(function()
     for index, feature in ipairs(FEATURES) do
         local frame, label = previewRow(espCard, index, "", true)
 
+        label.Size = UDim2.new(1, -120, 1, 0)
         localize(label, "esp." .. feature)
 
         addToggle(frame, false, function(value)
@@ -2439,6 +2442,7 @@ xpcall(function()
     -- bots: row right after "health"; left square = exposed (orange),
     -- right square = behind cover (blue)
     local botFrame, botLabel = previewRow(espCard, #FEATURES + 1, "", true)
+    botLabel.Size = UDim2.new(1, -120, 1, 0)
     localize(botLabel, "esp.bots")
 
     addToggle(botFrame, false, function(value)

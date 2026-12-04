@@ -59,7 +59,7 @@ local sliders={}
 local uiState={}
 local ctx={player=player,Players=players,gui=gui,uiState=uiState,RunService={Heartbeat=heartbeat},
     Loader={module=function(p) return assert(loadfile(p))() end},
-    tabs={[4]={page={}}},panelWidths={},colors={sub={},accent={}},locale={en={},ru={}},
+    tabs={[4]={page={}}},panelWidths={},panelColumns={},colors={sub={},accent={}},locale={en={},ru={}},
     make=new,corner=function() end,animate=function(obj,props) for k,v in pairs(props) do obj[k]=v end end,
     connect=function(event,fn) local link=event:Connect(fn);links[#links+1]=link;return link end,
     pageScroll=function(parent,name) return new("ScrollingFrame",{Name=name},parent) end,

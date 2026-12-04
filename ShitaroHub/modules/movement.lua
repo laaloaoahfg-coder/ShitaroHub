@@ -218,9 +218,11 @@ return function(ctx)
 
     local scroll=ctx.pageScroll(ctx.tabs[4].page,"MovementScroll")
     ctx.panelWidths[scroll]=350
+    ctx.panelColumns[scroll]=2
     local card=ctx.previewPanel(scroll,"movement.panel",1,9)
     local function toggle(index,labelKey,field)
         local row,label=ctx.previewRow(card,index,"",true)
+        label.Size=UDim2.new(1,-60,1,0)
         ctx.localize(label,labelKey)
         local track=make("Frame",{AnchorPoint=Vector2.new(1,0.5),
             Position=UDim2.new(1,-12,0.5,0),Size=UDim2.fromOffset(26,14),

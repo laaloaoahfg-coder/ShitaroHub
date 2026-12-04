@@ -1102,8 +1102,8 @@ xpcall(function()
     -- be, so the whole right column is the camera card.
 
     local camScroll = pageScroll(tabs[3].page, "CameraScroll")
-    camScroll.Position = UDim2.fromOffset(430, 14)
-    camScroll.Size = UDim2.new(0, 350, 1, -24)
+    camScroll.Position = UDim2.fromOffset(430, 0)
+    camScroll.Size = UDim2.new(0, 350, 1, 0)
     panelWidths[camScroll] = 330
 
     -- the colour editor is docked over this area: hide the card while it is open
@@ -1163,6 +1163,8 @@ xpcall(function()
     -- 1: field of view, absolute degrees. The slider only starts writing once
     -- it is dragged; "reset" gives the property back to the game.
     local fovRow, fovLabel = previewRow(camCard, 1, "", true)
+    fovLabel.Size = UDim2.new(0.48, -76, 1, 0)
+    fovLabel.TextSize = 11
     localize(fovLabel, "cam.fov")
 
     local fovSlider = rowSlider(
