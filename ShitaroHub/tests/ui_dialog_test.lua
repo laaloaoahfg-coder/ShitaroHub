@@ -51,7 +51,7 @@ assert(src:find("connect(closeButton.Activated, function()",1,true) and src:find
     and src:find("connect(confirmButton.Activated, function()",1,true),"shutdown interactions remain wired")
 -- Key-bind fields do not show a dropdown arrow; language still does.
 local iconCount=0
-env.image=function(parent,key,size)assert(key=="chevron" and size==9);iconCount=iconCount+1;return make("ImageLabel",{},parent)end
+env.image=function(parent,key,size)assert(key=="chevron" and size>0);iconCount=iconCount+1;return make("ImageLabel",{},parent)end
 env.colors.faint={}
 local settingField=assert(load(extract("local function settingField(","\n-- language ").."\nreturn settingField","settings","t",env))()
 local _,bindLabel=settingField({});assert(iconCount==0 and bindLabel.Size.X.Offset==-12,"menu and camera key fields have no arrow")
@@ -80,7 +80,15 @@ for _,scale in ipairs({.7,1,1.5,2})do
     assert(item.Position.X.Offset==0 and item.Position.Y.Offset==0 and item.Size.X.Scale==1 and item.Size.X.Offset==0
         and item.Size.Y.Offset==menu.Size.Y.Offset and item.cornerRadius.Scale==.5,
         "highlight covers the entire popup without a large border")
-    item.MouseEnter:Fire();assert(item.BackgroundTransparency==.9)
+    assert(item.BackgroundTransparency==.97,"popup field uses original control fill")
+    local popupLabel,popupArrow
+    for _,o in ipairs(made) do
+        if o.Parent==item and o.ClassName=="TextLabel" then popupLabel=o end
+        if o.Parent==item and o.ClassName=="ImageLabel" then popupArrow=o end
+    end
+    assert(popupLabel and popupLabel.Position.X.Offset==6*scale and popupLabel.Size.X.Offset==-24*scale
+        and popupArrow and popupArrow.Position.X.Offset==-8*scale,"popup matches field label and chevron")
+    item.MouseEnter:Fire();assert(item.BackgroundTransparency==.97,"hover does not introduce a mismatched animation")
     item.Activated:Fire();assert(env.currentLanguage=="ru" and not menu.Visible,"selection changes language and closes popup")
     open();item=getItems()[1];assert(item.Name=="en","Russian offers English")
     item.Activated:Fire();assert(env.currentLanguage=="en" and not menu.Visible)

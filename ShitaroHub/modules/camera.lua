@@ -824,10 +824,10 @@ xpcall(function()
             cam.CFrame = fs.camCF
         end
 
-        if not window.Visible then
-            pcall(function()
-                UserInputService.MouseBehavior = fs.mouse
-            end)
+        if uiState.restoreFreeCursor then
+            uiState.restoreFreeCursor(fs.mouse)
+        elseif not window.Visible then
+            pcall(function() UserInputService.MouseBehavior = fs.mouse end)
         end
 
         -- bring back the weapon that was put away
@@ -872,7 +872,8 @@ xpcall(function()
             camType = cam.CameraType,
             subject = cam.CameraSubject,
             camCF = cf,
-            mouse = UserInputService.MouseBehavior,
+            mouse = uiState.captureFreeCursor and uiState.captureFreeCursor()
+                or UserInputService.MouseBehavior,
             pos = cf.Position,
             yaw = math.atan2(-look.X, -look.Z),
             pitch = math.asin(clamp(look.Y, -1, 1)),

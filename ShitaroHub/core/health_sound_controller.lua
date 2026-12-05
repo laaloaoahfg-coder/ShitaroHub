@@ -1,5 +1,5 @@
 -- Watch the same replicated player health ESP reads; no damage attribution.
-return function(players, localPlayer, readHealth, play)
+return function(players, localPlayer, readHealth, play, allowDamage)
     local c = {enabled=false}
     local watches, global, closed = {}, {}, false
     local function disconnect(links)
@@ -17,7 +17,8 @@ return function(players, localPlayer, readHealth, play)
             if not c.enabled or watches[target] ~= w then return end
             local hp, _, source = readHealth(target, w.humanoid)
             if type(hp) == "number" and hp == hp then
-                if source == w.source and type(w.hp) == "number" and hp < w.hp then play() end
+                if source == w.source and type(w.hp) == "number" and hp < w.hp
+                    and (not allowDamage or allowDamage(target)) then play() end
                 w.source, w.hp = source, hp
             else
                 w.source, w.hp = nil, nil

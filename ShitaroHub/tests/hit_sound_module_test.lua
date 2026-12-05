@@ -23,6 +23,8 @@ UDim2={fromOffset=function(...)return {...}end,fromScale=function(...)return {..
 Enum={TextXAlignment={Center="Center"},UserInputType={MouseButton1="MouseButton1"},RaycastFilterType={Exclude="Exclude"},MouseBehavior={LockCenter="LockCenter"}}
 local audioService={};game={GetService=function(_,n)assert(n=="SoundService");return audioService end}
 local player={}
+local uis={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal()}
+function uis:GetFocusedTextBox() return self.focused and {} or nil end
 local enemy={attrs={Health=100,MaxHealth=100},changed={Health=signal(),MaxHealth=signal()},CharacterAdded=signal(),CharacterRemoving=signal()}
 function enemy:GetAttribute(k)return self.attrs[k]end
 function enemy:GetAttributeChangedSignal(k)return self.changed[k]end
@@ -39,7 +41,7 @@ getcustomasset=function(path)assert(path=="ShitaroHub/cache/hit_sound_v1/hit_sou
 getgenv=function()return {}end
 local queued={};task={spawn=function(fn)queued[#queued+1]=fn end}
 local function runTask() local fn=table.remove(queued,1);assert(fn);fn() end
-local ctx={player=player,Players=players,uiState={},gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={text={},sub={},accent={}},
+local ctx={player=player,Players=players,uiState={},UserInputService=uis,gui=gui,RunService={Heartbeat=hb},locale={en={},ru={}},colors={text={},sub={},accent={}},
     Loader={module=function(p)return assert(loadfile(p))()end,fetch=function(p)assert(p=="assets/hit_sound_v1.mp3");fetches=fetches+1;return bytes end},
     previewPanel=function()return {}end,previewRow=function()return object("Frame"),object("TextLabel")end,
     make=object,corner=function()end,localize=function()end,L=function(k)return k end,
@@ -53,10 +55,26 @@ test.Activated:Fire();assert(status.Text=="hitsound.loading" and #queued==1 and 
 runTask();local sound=soundCreated[1]
 assert(fetches==1 and writes==1 and sound.SoundId=="asset://bundled" and sound.plays==1 and status.Text=="hitsound.ready","fetches bundled sound and tests")
 toggle.Activated:Fire();assert(controls.HitSoundTrack.BackgroundTransparency==.35 and fetches==1,"reuses sound")
-enemy:set("Health",45);assert(sound.plays==2,"health loss plays bundled sound")
+enemy:set("Health",80);assert(sound.plays==1,"other damage without local fire is silent")
+local mouse={UserInputType="MouseButton1"}
+fakeTime=1;uis.InputBegan:Fire(mouse,true)
+enemy:set("Health",45);assert(sound.plays==2,"local fire and health loss play")
 enemy:set("Health",0);assert(sound.plays==3,"lethal damage plays")
+uis.InputEnded:Fire(mouse);fakeTime=1.5;enemy:set("Health",100);enemy:set("Health",90)
+assert(sound.plays==4,"brief delay after release supports replication")
+fakeTime=2;enemy:set("Health",80);assert(sound.plays==4,"old fire cannot trigger")
+uis.InputBegan:Fire(mouse,true);ctx.uiState.isTeammate=function()return true end;ctx.uiState.refreshSides=function()end
+enemy:set("Health",70);assert(sound.plays==4,"known teammate excluded")
+ctx.uiState.isTeammate=function()return false end
+ctx.uiState.menuOpen=true;hb:Fire();enemy:set("Health",60);assert(sound.plays==4,"menu cancels shot")
+ctx.uiState.menuOpen=false;enemy:set("Health",50);assert(sound.plays==4,"menu does not leave firing stuck")
+uis.InputBegan:Fire(mouse,true);uis.WindowFocusReleased:Fire();enemy:set("Health",40);assert(sound.plays==4,"focus loss cancels firing")
+local char={};local tool={Parent=char,Activated=signal()};function tool:IsA(k)return k=="Tool" end
+function char:GetChildren()return {tool}end;player.Character=char
+fakeTime=3;hb:Fire();tool.Activated:Fire();enemy:set("Health",30);assert(sound.plays==5,"Tool activation counts as firing")
+fakeTime=4;enemy:set("Health",20);assert(sound.plays==5,"Tool shot window expires")
 toggle.Activated:Fire();assert(controls.HitSoundTrack.BackgroundTransparency==.86,"disable sound")
-enemy:set("Health",100);enemy:set("Health",0);assert(sound.plays==3,"disabled health loss is silent")
+enemy:set("Health",0);assert(sound.plays==5,"disabled health loss is silent")
 for _,link in ipairs(links) do link:Disconnect() end
 gui.Destroying:Fire();assert(sound.destroyed,"destroy cleans sound despite shared disconnection")
 -- A delayed download must not enable or create sound after cancellation.

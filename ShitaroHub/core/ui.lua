@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r8",
+    Text = "shitaro · r9",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -1222,11 +1222,12 @@ local function applyMenuStyle(color, transparency)
     notifyMenuStyle()
 end
 
--- The curtain is a cut-out of the menu surface: exactly the menu colour and
--- exactly the menu transparency, no lift and no extra alpha. Anything else
--- reads as a foreign plate stuck on top of the window.
+-- The field sits over a faint white settings card. Composite that same tint
+-- over the menu colour for the ScreenGui-level popup surface.
 local function languageSurface()
-    return menuColor, menuTransparency
+    local transparency = menuTransparency * 0.958
+    local whiteWeight = 0.042 / (1 - transparency)
+    return menuColor:Lerp(Color3.new(1, 1, 1), whiteWeight), transparency
 end
 
 
@@ -1407,7 +1408,6 @@ local function pinToScreen(frame, targetX, targetY)
         )
     end
 end
-stroke(languageMenu, 0.935)
 
 local function refreshLanguageSurface()
     local color, transparency = languageSurface()
@@ -1482,31 +1482,28 @@ local function openLanguageMenu()
                 Position = UDim2.fromOffset(0, index * fieldSize.Y),
                 Size = UDim2.new(1, 0, 0, fieldSize.Y),
                 BackgroundColor3 = Color3.new(1, 1, 1),
-                BackgroundTransparency = 1,
+                BackgroundTransparency = 0.97,
                 ZIndex = 51,
             }, languageMenu)
 
             corner(item, UDim.new(0.5, 0))
+            stroke(item, 0.96)
 
             local label = make("TextLabel", {
                 Text = languageNames[id] or id,
                 TextSize = 12 * scale,
                 TextColor3 = colors.sub,
                 TextXAlignment = Enum.TextXAlignment.Center,
-                Position = UDim2.fromOffset(0, 0),
-                Size = UDim2.fromScale(1, 1),
+                Position = UDim2.fromOffset(6 * scale, 0),
+                Size = UDim2.new(1, -24 * scale, 1, 0),
                 ZIndex = 52,
             }, item)
 
-            connect(item.MouseEnter, function()
-                animate(item, { BackgroundTransparency = 0.9 }, 0.1)
-                animate(label, { TextColor3 = colors.text }, 0.1)
-            end)
-
-            connect(item.MouseLeave, function()
-                animate(item, { BackgroundTransparency = 1 }, 0.1)
-                animate(label, { TextColor3 = colors.sub }, 0.1)
-            end)
+            local arrow = image(item, "chevron", 9 * scale)
+            arrow.AnchorPoint = Vector2.new(1, 0.5)
+            arrow.Position = UDim2.new(1, -8 * scale, 0.5, 0)
+            arrow.ImageColor3 = colors.faint
+            arrow.ZIndex = 52
 
             connect(item.Activated, function()
                 setLanguage(id)
@@ -2879,6 +2876,8 @@ local releaseCursor
 do
 local cursorLocked = false
 local cursorHookInstalled = false
+local cursorWrapper
+local cursorRehooks, lastRehook = 0, -math.huge
 local savedMode
 local savedZoom
 local lastPointer
@@ -2901,82 +2900,47 @@ local function menuOpen()
     return window.Visible and not uiState.closed
 end
 
--- every write the game makes while the menu owns the pointer is refused
-local GUARDS = {
-    {
-        object = UserInputService,
-        keys = {
-            MouseBehavior = true,
-            MouseIconEnabled = true,
-            ModalEnabled = true,
-        },
-    },
-    {
-        -- LockFirstPerson is engine-side, so the write is refused as well
-        object = player,
-        keys = { CameraMode = true },
-    },
-}
-
-local function hookWrites(guard)
-    if type(getrawmetatable) ~= "function"
-        or type(hookmetamethod) ~= "function" then
-        return
-    end
-
-    local okMeta, meta = pcall(getrawmetatable, guard.object)
-
-    if not okMeta or type(meta) ~= "table" then
-        return
-    end
-
-    local old = meta.__newindex
-
-    if type(old) ~= "function" then
-        return
-    end
-
-    local wrapper = wrapCallback(function(self, key, value)
-        if cursorLocked and menuOpen() and guard.keys[key] then
-            return
-        end
-
-        return old(self, key, value)
-    end)
-
-    if pcall(hookmetamethod, guard.object, "__newindex", wrapper) then
-        guard.wrapper = wrapper
-    end
-end
-
+-- Instances share one __newindex metatable. One hook handles both objects;
+-- installing one hook per object made them repeatedly replace each other.
 local function installCursorHook()
-    if cursorHookInstalled then
-        return
-    end
-
-    cursorHookInstalled = true
-
-    for _, guard in ipairs(GUARDS) do
-        hookWrites(guard)
-    end
-end
-
--- a game that re-hooks __newindex after us pushes its write past the guard,
--- so the installed hook is compared before every single re-assert
-local function verifyHooks()
-    if not cursorHookInstalled or type(getrawmetatable) ~= "function" then
-        return
-    end
-
-    for _, guard in ipairs(GUARDS) do
-        if guard.wrapper then
-            local okMeta, meta = pcall(getrawmetatable, guard.object)
-
-            if not okMeta or type(meta) ~= "table"
-                or meta.__newindex ~= guard.wrapper then
-                hookWrites(guard)
+    if type(getrawmetatable) ~= "function" or type(hookmetamethod) ~= "function" then return end
+    local okMeta, meta = pcall(getrawmetatable, UserInputService)
+    if not okMeta or type(meta) ~= "table" or type(meta.__newindex) ~= "function" then return end
+    local old = meta.__newindex
+    local wrapper = wrapCallback(function(self, key, value)
+        if cursorLocked and menuOpen() then
+            if self == UserInputService then
+                if key == "MouseBehavior" then
+                    if not uiState.freeCamera then uiState.mouseBehavior = value end
+                    return
+                elseif key == "MouseIconEnabled" then
+                    if not uiState.freeCamera then uiState.mouseIcon = value end
+                    return
+                elseif key == "ModalEnabled" then
+                    if not uiState.freeCamera then uiState.modalEnabled = value end
+                    return
+                end
+            elseif self == player and key == "CameraMode" then
+                savedMode = value
+                return
             end
         end
+        return old(self, key, value)
+    end)
+    if pcall(hookmetamethod, UserInputService, "__newindex", wrapper) then
+        cursorWrapper=wrapper;cursorHookInstalled=true
+    end
+end
+
+local function verifyHooks()
+    if not cursorHookInstalled or type(getrawmetatable) ~= "function" then return end
+    local ok, meta = pcall(getrawmetatable, UserInputService)
+    -- Some executors expose a wrapped closure instead of the installed one.
+    -- Cap retries so an unreliable comparison cannot grow an endless chain.
+    if ok and type(meta) == "table" and meta.__newindex ~= cursorWrapper
+        and cursorRehooks < 3 and os.clock() - lastRehook >= 1 then
+        cursorRehooks=cursorRehooks+1;lastRehook=os.clock()
+        installCursorHook()
     end
 end
 
@@ -3007,7 +2971,7 @@ local function forceCursor()
     uiState.mouseIcon = UserInputService.MouseIconEnabled
     uiState.modalEnabled = UserInputService.ModalEnabled
 
-    installCursorHook()
+    if not cursorHookInstalled then installCursorHook() end
 
     local okMode, mode = pcall(function()
         return player.CameraMode
@@ -3021,12 +2985,12 @@ local function forceCursor()
         -- Pin the zoom only when already in first person and restore it on close.
         local cam = workspace.CurrentCamera
         local inFirstPerson = mode == Enum.CameraMode.LockFirstPerson
-        if not inFirstPerson and cam then
+        if not inFirstPerson and cam and not uiState.freeCamera then
             pcall(function()
                 inFirstPerson = (cam.CFrame.Position - cam.Focus.Position).Magnitude < 1
             end)
         end
-        if inFirstPerson then
+        if inFirstPerson and not uiState.freeCamera then
             pcall(function()
                 local min, max = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
                 player.CameraMinZoomDistance = 0.5
@@ -3068,18 +3032,45 @@ releaseCursor = function()
         savedZoom = nil
     end
 
-    writeCursor(
-        uiState.mouseBehavior or Enum.MouseBehavior.Default,
-        uiState.mouseIcon ~= false
-    )
+    -- Freecam takes over after the menu closes. Its own saved game state is
+    -- kept separately and will be restored when freecam ends.
+    local behavior = uiState.freeCamera and Enum.MouseBehavior.LockCenter
+        or uiState.mouseBehavior or Enum.MouseBehavior.Default
+    writeCursor(behavior, uiState.mouseIcon ~= false)
 
     pcall(function()
-        UserInputService.ModalEnabled = uiState.modalEnabled == true
+        UserInputService.ModalEnabled = not uiState.freeCamera and uiState.modalEnabled == true
     end)
 
     lastPointer = nil
     pulledFrom = nil
     restoreTries = 0
+end
+
+-- The visible menu forces Default, so freecam must snapshot the game's
+-- intended state, not the temporary menu cursor. Conversely, disabling it
+-- inside the menu must replace the menu's pending restore state.
+uiState.captureFreeCursor = function()
+    if menuOpen() then
+        return {behavior=uiState.mouseBehavior, icon=uiState.mouseIcon, modal=uiState.modalEnabled}
+    end
+    return {behavior=UserInputService.MouseBehavior, icon=UserInputService.MouseIconEnabled,
+        modal=UserInputService.ModalEnabled}
+end
+
+uiState.restoreFreeCursor = function(snapshot)
+    if type(snapshot) ~= "table" then return end
+    if menuOpen() then
+        uiState.mouseBehavior = snapshot.behavior
+        uiState.mouseIcon = snapshot.icon
+        uiState.modalEnabled = snapshot.modal
+    else
+        pcall(function()
+            if snapshot.behavior ~= nil then UserInputService.MouseBehavior = snapshot.behavior end
+            if snapshot.icon ~= nil then UserInputService.MouseIconEnabled = snapshot.icon end
+            if snapshot.modal ~= nil then UserInputService.ModalEnabled = snapshot.modal end
+        end)
+    end
 end
 
 toggleMenu = function()

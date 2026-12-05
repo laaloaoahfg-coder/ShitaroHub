@@ -1,19 +1,20 @@
--- Local cue on replicated player health decreases; not damage attribution.
+-- Estimated local hits: replicated health decreases near local firing input.
 return function(ctx,scroll)
     local Loader=ctx.Loader
+    local UIS,player,ui=ctx.UserInputService,ctx.player,ctx.uiState
     local soundService=game:GetService("SoundService")
     local config=(getgenv and getgenv().ShitaroConfig) or {}
     local rootDir=config.Folder or "ShitaroHub"
     local cacheDir=rootDir.."/cache/hit_sound_v1"
     local cacheFile=cacheDir.."/hit_sound_v1.mp3"
     local strings={
-        en={ ["hitsound.panel"]="sound on health loss",["hitsound.off"]="sound: off",
+        en={ ["hitsound.panel"]="hit sound (estimated)",["hitsound.off"]="sound: off",
             ["hitsound.on"]="sound: on",["hitsound.loading"]="loading sound...",
-            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Plays when another player loses health.",
+            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Estimated from your firing and health loss.",
             ["hitsound.ready"]="ready (test playback)",["hitsound.missing"]="sound unavailable" },
-        ru={ ["hitsound.panel"]="звук при снижении хп",["hitsound.off"]="звук: выкл",
+        ru={ ["hitsound.panel"]="звук попадания (примерно)",["hitsound.off"]="звук: выкл",
             ["hitsound.on"]="звук: вкл",["hitsound.loading"]="загрузка звука...",
-            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Звучит при снижении здоровья другого игрока.",
+            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="По вашему выстрелу и снижению хп; возможны ошибки.",
             ["hitsound.ready"]="готово (проверьте звук)",["hitsound.missing"]="звук недоступен" },
     }
     for lang,pack in pairs(strings) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
@@ -50,8 +51,23 @@ return function(ctx,scroll)
     local function show(key) status.Text=ctx.L(key) end
     local sound,closed,busy,generation=nil,false,false,0
     local readHealth=Loader.module("core/esp_health.lua")
-    local hit=Loader.module("core/health_sound_controller.lua")(ctx.Players,ctx.player,readHealth,function()
+    local firing,lastShot=false,-math.huge
+    local function usable()
+        return not closed and not ui.closed and not ui.menuOpen and not ui.freeCamera
+            and not UIS:GetFocusedTextBox()
+    end
+    local hit=Loader.module("core/health_sound_controller.lua")(ctx.Players,player,readHealth,function()
         if sound then pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end) end
+    end,function(target)
+        if not usable() or (not firing and os.clock()-lastShot>0.7) then return false end
+        if ui.refreshSides and ui.isTeammate then
+            local ok,ally=pcall(function()
+                ui.refreshSides(os.clock())
+                return ui.isTeammate(target)
+            end)
+            if ok and ally then return false end
+        end
+        return true
     end)
     local function fetchAsset()
         if type(writefile)~="function" or type(makefolder)~="function" or type(isfolder)~="function"
@@ -95,15 +111,63 @@ return function(ctx,scroll)
     ctx.connect(toggle.Activated,function()
         if busy then generation=generation+1;busy=false;show("hitsound.off");return end
         if hit.enabled then
-            hit.setEnabled(false)
+            hit.setEnabled(false);firing=false;lastShot=-math.huge
             paintToggle(false);return
         end
         withSound(function()
             hit.setEnabled(true);paintToggle(true)
         end)
     end)
+    -- This is a correlation, not proof of who caused the damage. Do not
+    -- require a raycast: some games use custom hitboxes that don't raycast.
+    local tools={}
+    local function clearTools()
+        for _,link in pairs(tools) do link:Disconnect() end
+        tools={}
+    end
+    local function watchTools()
+        local active={};local char=player.Character
+        if char then
+            for _,item in ipairs(char:GetChildren()) do
+                if item:IsA("Tool") then
+                    active[item]=true
+                    if not tools[item] then
+                        tools[item]=item.Activated:Connect(function()
+                            if hit.enabled and usable() and player.Character==char and item.Parent==char then
+                                lastShot=os.clock()
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+        for item,link in pairs(tools) do if not active[item] then link:Disconnect();tools[item]=nil end end
+    end
+    ctx.connect(UIS.InputBegan,function(input)
+        if hit.enabled and usable() and input.UserInputType==Enum.UserInputType.MouseButton1 then
+            firing=true;lastShot=os.clock()
+        end
+    end)
+    ctx.connect(UIS.InputEnded,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 and firing then
+            firing=false;lastShot=os.clock()
+        end
+    end)
+    if UIS.WindowFocusReleased then
+        ctx.connect(UIS.WindowFocusReleased,function() firing=false;lastShot=-math.huge end)
+    end
+    local lastWatch=-math.huge
+    ctx.connect(ctx.RunService.Heartbeat,function()
+        if not hit.enabled then
+            if next(tools) then clearTools() end
+            return
+        end
+        if not usable() then firing=false;lastShot=-math.huge end
+        local now=os.clock()
+        if now-lastWatch>=0.3 then lastWatch=now;pcall(watchTools) end
+    end)
     ctx.gui.Destroying:Connect(function()
-        closed=true;generation=generation+1;hit.shutdown()
+        closed=true;generation=generation+1;firing=false;hit.shutdown();clearTools()
         if sound then pcall(function() sound:Destroy() end);sound=nil end
     end)
 end
