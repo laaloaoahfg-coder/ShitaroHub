@@ -980,25 +980,8 @@ xpcall(function()
         return key and (key .. " [" .. via .. "]") or "none"
     end
 
-    -- Some games keep the real hp in player attributes and never touch
-    -- Humanoid.Health. Attributes win when they are numeric.
-    local function readHealth(owner, humanoid)
-        if owner then
-            local hp = owner:GetAttribute("Health")
-            local maxHp = owner:GetAttribute("MaxHealth")
-
-            if type(hp) == "number" and type(maxHp) == "number"
-                and maxHp > 0 then
-                return hp, maxHp
-            end
-        end
-
-        if humanoid then
-            return humanoid.Health, humanoid.MaxHealth
-        end
-
-        return nil
-    end
+    -- Shared with the damage cue so both use the same health source.
+    local readHealth = ctx.Loader.module("core/esp_health.lua")
 
     -- Games with custom health / death often leave Humanoid.Health untouched
     -- and flag death with attributes instead.

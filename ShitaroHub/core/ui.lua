@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r7",
+    Text = "shitaro · r8",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -2880,6 +2880,7 @@ do
 local cursorLocked = false
 local cursorHookInstalled = false
 local savedMode
+local savedZoom
 local lastPointer
 -- where the pointer was before an engine-side lock pulled it to the centre
 local pulledFrom
@@ -3015,6 +3016,25 @@ local function forceCursor()
     if okMode then
         savedMode = mode
 
+        -- Switching LockFirstPerson to Classic releases the pointer, but the
+        -- default Roblox camera can jump back to its stored third-person zoom.
+        -- Pin the zoom only when already in first person and restore it on close.
+        local cam = workspace.CurrentCamera
+        local inFirstPerson = mode == Enum.CameraMode.LockFirstPerson
+        if not inFirstPerson and cam then
+            pcall(function()
+                inFirstPerson = (cam.CFrame.Position - cam.Focus.Position).Magnitude < 1
+            end)
+        end
+        if inFirstPerson then
+            pcall(function()
+                local min, max = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+                player.CameraMinZoomDistance = 0.5
+                player.CameraMaxZoomDistance = 0.5
+                savedZoom = {min, max}
+            end)
+        end
+
         if mode == Enum.CameraMode.LockFirstPerson then
             pcall(function()
                 player.CameraMode = Enum.CameraMode.Classic
@@ -3038,6 +3058,14 @@ releaseCursor = function()
         end)
 
         savedMode = nil
+    end
+
+    if savedZoom then
+        pcall(function()
+            player.CameraMaxZoomDistance = savedZoom[2]
+            player.CameraMinZoomDistance = savedZoom[1]
+        end)
+        savedZoom = nil
     end
 
     writeCursor(

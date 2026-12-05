@@ -1,20 +1,19 @@
--- Built-in local cue on shooting input; not a hit or server-confirmed shot.
+-- Local cue on replicated player health decreases; not damage attribution.
 return function(ctx,scroll)
-    local player,ui=ctx.player,ctx.uiState
-    local UIS,Loader=ctx.UserInputService,ctx.Loader
+    local Loader=ctx.Loader
     local soundService=game:GetService("SoundService")
     local config=(getgenv and getgenv().ShitaroConfig) or {}
     local rootDir=config.Folder or "ShitaroHub"
     local cacheDir=rootDir.."/cache/hit_sound_v1"
     local cacheFile=cacheDir.."/hit_sound_v1.mp3"
     local strings={
-        en={ ["hitsound.panel"]="sound on fire",["hitsound.off"]="sound: off",
+        en={ ["hitsound.panel"]="sound on health loss",["hitsound.off"]="sound: off",
             ["hitsound.on"]="sound: on",["hitsound.loading"]="loading sound...",
-            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Plays on firing input, not just hits.",
+            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Plays when another player loses health.",
             ["hitsound.ready"]="ready (test playback)",["hitsound.missing"]="sound unavailable" },
-        ru={ ["hitsound.panel"]="звук при стрельбе",["hitsound.off"]="звук: выкл",
+        ru={ ["hitsound.panel"]="звук при снижении хп",["hitsound.off"]="звук: выкл",
             ["hitsound.on"]="звук: вкл",["hitsound.loading"]="загрузка звука...",
-            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Звучит при нажатии выстрела, не только при попадании.",
+            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Звучит при снижении здоровья другого игрока.",
             ["hitsound.ready"]="готово (проверьте звук)",["hitsound.missing"]="звук недоступен" },
     }
     for lang,pack in pairs(strings) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
@@ -50,11 +49,10 @@ return function(ctx,scroll)
     end
     local function show(key) status.Text=ctx.L(key) end
     local sound,closed,busy,generation=nil,false,false,0
-    local reconcile,shot,clearWatches
-    local firing=false
-    local hit=Loader.module("core/shot_sound_controller.lua")({play=function()
+    local readHealth=Loader.module("core/esp_health.lua")
+    local hit=Loader.module("core/health_sound_controller.lua")(ctx.Players,ctx.player,readHealth,function()
         if sound then pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end) end
-    end})
+    end)
     local function fetchAsset()
         if type(writefile)~="function" or type(makefolder)~="function" or type(isfolder)~="function"
             or type(getcustomasset)~="function" then error("unsupported executor",0) end
@@ -97,66 +95,15 @@ return function(ctx,scroll)
     ctx.connect(toggle.Activated,function()
         if busy then generation=generation+1;busy=false;show("hitsound.off");return end
         if hit.enabled then
-            hit.setEnabled(false);firing=false;if clearWatches then clearWatches() end
+            hit.setEnabled(false)
             paintToggle(false);return
         end
         withSound(function()
             hit.setEnabled(true);paintToggle(true)
-            if reconcile then pcall(reconcile) end
         end)
     end)
-    local tools={}
-    clearWatches=function()
-        for _,link in pairs(tools) do pcall(function() link:Disconnect() end) end
-        tools={}
-    end
-    shot=function()
-        if closed or not hit.enabled or ui.closed or ui.freeCamera or ui.menuOpen or UIS:GetFocusedTextBox() then return end
-        hit.shot(os.clock())
-    end
-    reconcile=function()
-        local active={};local char=player.Character
-        if char then
-            for _,item in ipairs(char:GetChildren()) do
-                if item:IsA("Tool") then
-                    active[item]=true
-                    if not tools[item] then
-                        tools[item]=item.Activated:Connect(function()
-                            if player.Character==char and item.Parent==char then shot() end
-                        end)
-                    end
-                end
-            end
-        end
-        for item,link in pairs(tools) do if not active[item] then link:Disconnect();tools[item]=nil end end
-    end
-    -- The bundled clip is ~1.42 s; do not constantly cut it short while held.
-    local heldRepeat=1.42
-    local nextHeldShot=0
-    ctx.connect(UIS.InputBegan,function(input)
-        if not hit.enabled or ui.closed or ui.menuOpen or ui.freeCamera
-            or input.UserInputType~=Enum.UserInputType.MouseButton1 or UIS:GetFocusedTextBox() then return end
-        -- Games may mark their own shooting input as processed. This cue is
-        -- input-based and can also play on unrelated game UI clicks.
-        firing=true;nextHeldShot=os.clock()+heldRepeat;shot()
-    end)
-    ctx.connect(UIS.InputEnded,function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 then firing=false end
-    end)
-    if UIS.WindowFocusReleased then
-        ctx.connect(UIS.WindowFocusReleased,function() firing=false end)
-    end
-    local lastWatch=0
-    ctx.connect(ctx.RunService.Heartbeat,function()
-        if closed then return end
-        if not hit.enabled then if next(tools) then clearWatches() end;return end
-        if ui.closed or ui.menuOpen or ui.freeCamera or UIS:GetFocusedTextBox() then firing=false end
-        local now=os.clock()
-        if now-lastWatch>=.5 then lastWatch=now;local ok=pcall(reconcile);if not ok then clearWatches() end end
-        if firing and now>=nextHeldShot then nextHeldShot=now+heldRepeat;shot() end
-    end)
     ctx.gui.Destroying:Connect(function()
-        closed=true;generation=generation+1;firing=false;hit.shutdown();clearWatches()
+        closed=true;generation=generation+1;hit.shutdown()
         if sound then pcall(function() sound:Destroy() end);sound=nil end
     end)
 end
