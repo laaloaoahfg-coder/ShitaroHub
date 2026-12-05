@@ -13,59 +13,40 @@ return function(ctx,scroll)
             ["itemskin.desc"]="replaces the held item locally",["itemskin.button"]="click to apply",
             ["itemskin.on"]="active",["itemskin.loading"]="loading...",
             ["itemskin.hint"]="Client-side. Tools and named camera weapons only.",
-            ["itemskin.rotate"]="rotate: ",["itemskin.size"]="size",["itemskin.fail"]="unavailable" },
+            ["itemskin.fail"]="unavailable" },
         ru={ ["itemskin.panel"]="скин предмета",["itemskin.name"]="Резиновая модель",
             ["itemskin.desc"]="заменяет предмет в руке только у вас",["itemskin.button"]="нажмите, чтобы применить",
             ["itemskin.on"]="включена",["itemskin.loading"]="загрузка...",
             ["itemskin.hint"]="Видно только вам. Для Tool и распознанного оружия камеры.",
-            ["itemskin.rotate"]="поворот: ",["itemskin.size"]="размер",["itemskin.fail"]="недоступно" },
+            ["itemskin.fail"]="недоступно" },
     }
     for lang,pack in pairs(text) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
-    local card=ctx.previewPanel(scroll,"itemskin.panel",2,7)
+    local card=ctx.previewPanel(scroll,"itemskin.panel",2,5)
     local button=ctx.make("TextButton",{Name="ItemSkinToggle",Position=UDim2.fromOffset(12,8),
         Size=UDim2.new(1,-24,0,112),BackgroundColor3=Color3.new(1,1,1),
         BackgroundTransparency=0.93,Text="",ZIndex=3},card)
     ctx.corner(button,UDim.new(0,10))
-    local thumbnail=ctx.make("ImageLabel",{Name="ItemSkinPreview",Position=UDim2.fromOffset(8,8),
-        Size=UDim2.fromOffset(68,96),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+    local thumbnail=ctx.make("ImageLabel",{Name="ItemSkinPreview",Position=UDim2.fromOffset(8,20),
+        Size=UDim2.fromOffset(52,72),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
         ScaleType=Enum.ScaleType.Fit,ZIndex=4},button)
     ctx.corner(thumbnail,UDim.new(0,8))
-    local name=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,14),Size=UDim2.new(1,-96,0,20),
+    local name=ctx.make("TextLabel",{Position=UDim2.fromOffset(70,14),Size=UDim2.new(1,-78,0,20),
         TextSize=13,TextWrapped=true,ZIndex=4},button)
     ctx.localize(name,"itemskin.name")
-    local desc=ctx.make("TextLabel",{Position=UDim2.fromOffset(88,36),Size=UDim2.new(1,-96,0,32),
+    local desc=ctx.make("TextLabel",{Position=UDim2.fromOffset(70,36),Size=UDim2.new(1,-78,0,32),
         TextSize=12,TextColor3=ctx.colors.dim,TextWrapped=true,ZIndex=4},button)
     ctx.localize(desc,"itemskin.desc")
-    local chip=ctx.make("TextLabel",{Name="ItemSkinStatus",Position=UDim2.new(0,88,1,-32),
-        Size=UDim2.new(1,-96,0,22),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
+    local chip=ctx.make("TextLabel",{Name="ItemSkinStatus",Position=UDim2.new(0,70,1,-32),
+        Size=UDim2.new(1,-78,0,22),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.9,
         TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},button)
     ctx.corner(chip,UDim.new(1,0))
-    local rotateButton=ctx.make("TextButton",{Name="ItemSkinRotate",Position=UDim2.fromOffset(12,129),
-        Size=UDim2.fromOffset(150,25),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.94,
-        TextSize=11,TextColor3=ctx.colors.sub,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4},card)
-    ctx.corner(rotateButton,UDim.new(0,8))
+    -- Fixed at the previously selected values: 35% scale and 270° yaw.
     local sizePercent=35
+    local angleIndex=3
     local meshSize=Vector3.new(.35,.35,.35)
     local controller -- assigned after the Roblox adapter is defined
     local label
-    local sizeRow=ctx.make("Frame",{Name="ItemSkinSizeRow",Position=UDim2.fromOffset(0,157),
-        Size=UDim2.new(1,0,0,30),ZIndex=3},card)
-    local sizeLabel=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,0),Size=UDim2.new(.48,-12,1,0),
-        TextSize=12,TextColor3=ctx.colors.sub,ZIndex=3},sizeRow)
-    ctx.localize(sizeLabel,"itemskin.size")
-    local sizeSlider=ctx.rowSlider(sizeRow,"ItemSkinSize",10,100,
-        function(value) return tostring(math.floor(value+0.5)).."%" end,
-        function(value)
-            sizePercent=math.max(10,math.min(100,math.floor(value+0.5)))
-            local size=sizePercent/100
-            meshSize=Vector3.new(size,size,size)
-            if controller and controller.enabled then
-                local ok=pcall(controller.step)
-                if not ok then controller.setEnabled(false);label("itemskin.fail") end
-            end
-        end)
-    sizeSlider.set(sizePercent,false)
-    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,188),Size=UDim2.new(1,-24,0,22),
+    local hint=ctx.make("TextLabel",{Position=UDim2.fromOffset(12,127),Size=UDim2.new(1,-24,0,22),
         TextWrapped=true,TextSize=10,TextColor3=ctx.colors.sub,ZIndex=3},card)
     ctx.localize(hint,"itemskin.hint")
     label=function(key,detail)
@@ -100,9 +81,6 @@ return function(ctx,scroll)
     local page=ctx.tabs[5].page
     ctx.connect(page:GetPropertyChangedSignal("Visible"),function() if page.Visible then loadThumbnail() end end)
     if page.Visible then loadThumbnail() end
-    local angleIndex=3 -- the user-selected default of 270 degrees
-    local function paintAngle() rotateButton.Text=ctx.L("itemskin.rotate")..tostring(angleIndex*90).."°" end
-    paintAngle()
     local function prepare()
         if asset then return asset end
         ensureCache()
@@ -222,13 +200,6 @@ return function(ctx,scroll)
         if part.Parent and part.LocalTransparencyModifier==1 then part.LocalTransparencyModifier=old end
     end
     controller=Loader.module("core/item_skin_controller.lua")(adapter)
-    ctx.connect(rotateButton.Activated,function()
-        angleIndex=(angleIndex+1)%4;paintAngle()
-        if controller.enabled then
-            local ok=pcall(controller.step)
-            if not ok then controller.setEnabled(false);label("itemskin.fail") end
-        end
-    end)
     local function disable()
         generation=generation+1;preparing=false;controller.setEnabled(false);label("itemskin.button")
     end

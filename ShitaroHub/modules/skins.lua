@@ -74,9 +74,6 @@ xpcall(function()
             ["skins.s.unsupported"] = "this executor cannot load custom "
                 .. "models (needs writefile and getcustomasset)",
             ["skins.s.nochar"] = "no living character found",
-            ["skins.diag"] = "copy diagnostics",
-            ["skins.s.copied"] = "diagnostics copied to the clipboard",
-            ["skins.s.printed"] = "no clipboard here: printed to the console",
         },
         ru = {
             ["skins.panel"] = "модель игрока",
@@ -99,9 +96,6 @@ xpcall(function()
             ["skins.s.unsupported"] = "этот инжектор не умеет загружать "
                 .. "модели (нужны writefile и getcustomasset)",
             ["skins.s.nochar"] = "живой персонаж не найден",
-            ["skins.diag"] = "скопировать диагностику",
-            ["skins.s.copied"] = "диагностика скопирована в буфер обмена",
-            ["skins.s.printed"] = "буфера обмена нет: выведено в консоль",
         },
     }
 
@@ -136,7 +130,7 @@ xpcall(function()
     local skinScroll = pageScroll(tabs[5].page, "SkinsScroll")
     -- Stack the two skin panels instead of placing the second off-screen.
     ctx.panelWidths[skinScroll] = 350
-    local card, holder = previewPanel(skinScroll, "skins.panel", 1, 10)
+    local card = previewPanel(skinScroll, "skins.panel", 1, 8)
 
     local modelCard = make("TextButton", {
         Position = UDim2.fromOffset(12, 12),
@@ -279,20 +273,6 @@ xpcall(function()
         Size = UDim2.fromScale(1, 1),
         ZIndex = 6,
     }, flipRow)
-
-    local diagButton = make("TextButton", {
-        Position = UDim2.fromOffset(12, 250),
-        Size = UDim2.fromOffset(200, 26),
-        BackgroundColor3 = WHITE,
-        BackgroundTransparency = 0.93,
-        TextSize = 12,
-        TextColor3 = colors.text,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        ZIndex = 4,
-    }, card)
-
-    corner(diagButton, UDim.new(0, 8))
-    localize(diagButton, "skins.diag")
 
     local function paintFlip()
         animate(flipTrack, {
@@ -1372,26 +1352,6 @@ xpcall(function()
         end
     end)
 
-    connect(diagButton.Activated, function()
-        local ok, text = pcall(function()
-            if not VM then
-                return "core/viewmodel.lua could not be loaded"
-            end
-
-            return VM.report(player, Workspace.CurrentCamera)
-        end)
-
-        local report = ok and text or ("report failed: " .. tostring(text))
-
-        if type(setclipboard) == "function"
-            and pcall(setclipboard, report) then
-            setStatus("skins.s.copied")
-        else
-            print(report)
-            setStatus("skins.s.printed")
-        end
-    end)
-
     -- Thumbnail: download the pack the first time the tab is opened ----------------
 
     local thumbRequested = false
@@ -1442,8 +1402,6 @@ xpcall(function()
     end)
     if not itemOk then warn("[shitaro/item-skin] "..tostring(itemErr)) end
 
-    -- the card is taller than a row panel: tell the layout
-    holder.Size = UDim2.fromOffset(240, 22 + 300)
     layoutPreview()
 end, function(err)
     warn("[shitaro/skins] " .. tostring(err) .. "\n" .. debug.traceback())

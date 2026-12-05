@@ -49,6 +49,16 @@ assert(body.Position.X.Offset>=26 and body.TextWrapped and body.Size.Y.Offset>=7
 assert(body.Position.Y.Offset+body.Size.Y.Offset<=190-22-30,"body does not overlap action buttons")
 assert(src:find("connect(closeButton.Activated, function()",1,true) and src:find("connect(cancelButton.Activated, function()",1,true)
     and src:find("connect(confirmButton.Activated, function()",1,true),"shutdown interactions remain wired")
+-- Key-bind fields do not show a dropdown arrow; language still does.
+local iconCount=0
+env.image=function(parent,key,size)assert(key=="chevron" and size==9);iconCount=iconCount+1;return make("ImageLabel",{},parent)end
+env.colors.faint={}
+local settingField=assert(load(extract("local function settingField(","\n-- language ").."\nreturn settingField","settings","t",env))()
+local _,bindLabel=settingField({});assert(iconCount==0 and bindLabel.Size.X.Offset==-12,"menu and camera key fields have no arrow")
+local _,languageLabel=settingField({},true);assert(iconCount==1 and languageLabel.Size.X.Offset==-24,"language dropdown retains its arrow")
+local cameraFile=assert(io.open("modules/camera.lua","rb"));local camera=cameraFile:read("*a");cameraFile:close()
+assert(camera:find("settingField(keyRow)",1,true) and src:find("settingField(bindRow)",1,true))
+assert(src:find("settingField(languageRow, true)",1,true) and not src:find("local profileIcon",1,true),"only requested arrows removed")
 -- Execute the real language popup construction for both locales and scales.
 local menu={Visible=false};local field={AbsolutePosition={X=100,Y=120},AbsoluteSize={X=180,Y=24}}
 env.languageMenu=menu;env.languageCorner={};env.languageField=field;env.languageItems={};env.menuScale={Scale=1}
@@ -58,14 +68,18 @@ env.setCornerRadius=function(obj,r)obj.radius=r end
 env.connect=function(sig,fn)return sig:Connect(fn)end
 env.animate=function(obj,props)for k,v in pairs(props)do obj[k]=v end end
 env.setLanguage=function(id)env.currentLanguage=id end
+env.corner=function(obj,r)obj.cornerRadius=r end
 local open,getItems=assert(load(extract("local function clearLanguageItems()","\nconnect(languageField.Activated")..
     "\nreturn openLanguageMenu,function()return languageItems end","language","t",env))()
-for _,scale in ipairs({.7,1,1.5})do
+for _,scale in ipairs({.7,1,1.5,2})do
     env.menuScale.Scale=scale;env.currentLanguage="en";field.AbsoluteSize={X=180*scale,Y=24*scale};open()
     local items=getItems();local item=items[1]
     assert(menu.Visible and #items==1 and item.Name=="ru","English offers Russian")
-    assert(menu.Size.Y.Offset==40*scale and env.languageCorner.radius.Scale==.5,"popup has pill shape at final size")
-    assert(item.Position.X.Offset==6*scale and item.Position.Y.Offset==6*scale and item.Size.Y.Offset==28*scale,"hover stays within rounded popup")
+    assert(menu.Size.X.Offset==132*scale and menu.Size.Y.Offset==32*scale and env.languageCorner.radius.Scale==.5,"compact popup has pill shape")
+    assert(menu.pin.X==100+(field.AbsoluteSize.X-menu.Size.X.Offset)/2,"popup is centred under language field")
+    assert(item.Position.X.Offset==0 and item.Position.Y.Offset==0 and item.Size.X.Scale==1 and item.Size.X.Offset==0
+        and item.Size.Y.Offset==menu.Size.Y.Offset and item.cornerRadius.Scale==.5,
+        "highlight covers the entire popup without a large border")
     item.MouseEnter:Fire();assert(item.BackgroundTransparency==.9)
     item.Activated:Fire();assert(env.currentLanguage=="ru" and not menu.Visible,"selection changes language and closes popup")
     open();item=getItems()[1];assert(item.Name=="en","Russian offers English")

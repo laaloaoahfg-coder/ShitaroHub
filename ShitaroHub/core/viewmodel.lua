@@ -15,10 +15,8 @@
 --   local VM = Loader.module("core/viewmodel.lua")
 --   VM.parts(cam, os.clock())      -> array of BaseParts of the view model
 --   VM.arms(parts, cam)            -> { Left = {parts}, Right = {parts} }
---   VM.report(player, cam)         -> text for the "copy diagnostics" button
 
 local Workspace = game:GetService("Workspace")
-local Players = game:GetService("Players")
 
 local VM = {}
 
@@ -266,110 +264,6 @@ function VM.arms(parts, cam)
     end
 
     return result
-end
-
-local function describe(item, depth, lines, limit)
-    if #lines >= limit or depth > 3 then
-        return
-    end
-
-    local text = string.rep("  ", depth) .. item.ClassName .. " " .. item.Name
-
-    if item:IsA("BasePart") then
-        text = text .. string.format(" size(%.1f,%.1f,%.1f) anch=%s",
-            item.Size.X, item.Size.Y, item.Size.Z, tostring(item.Anchored))
-    end
-
-    lines[#lines + 1] = text
-
-    for _, child in ipairs(item:GetChildren()) do
-        describe(child, depth + 1, lines, limit)
-    end
-end
-
-function VM.report(player, cam)
-    local lines = { "== shitaro diagnostics ==" }
-    local now = os.clock()
-
-    lines[#lines + 1] = "-- camera children"
-
-    if cam then
-        for _, child in ipairs(cam:GetChildren()) do
-            describe(child, 1, lines, 70)
-        end
-    end
-
-    lines[#lines + 1] = "-- workspace children (first 40)"
-
-    for index, child in ipairs(Workspace:GetChildren()) do
-        if index > 40 then
-            break
-        end
-
-        lines[#lines + 1] = "  " .. child.ClassName .. " " .. child.Name
-    end
-
-    local parts = VM.parts(cam, now)
-    local names = {}
-
-    for index, part in ipairs(parts) do
-        if index > 30 then
-            break
-        end
-
-        names[#names + 1] = part:GetFullName():gsub("^Workspace%.", "")
-    end
-
-    lines[#lines + 1] = "-- view model parts found: " .. #parts
-    lines[#lines + 1] = "  " .. table.concat(names, " | ")
-
-    local arms = VM.arms(parts, cam)
-
-    for _, side in ipairs({ "Left", "Right" }) do
-        local list = {}
-
-        for _, part in ipairs(arms[side]) do
-            list[#list + 1] = part.Name
-        end
-
-        lines[#lines + 1] = "-- " .. side .. " arm parts: " .. table.concat(list, ", ")
-    end
-
-    lines[#lines + 1] = "-- character"
-
-    local char = player.Character
-
-    if char then
-        for _, child in ipairs(char:GetChildren()) do
-            describe(child, 1, lines, 140)
-        end
-
-        lines[#lines + 1] = "-- joints on the right hand / arm"
-
-        for _, item in ipairs(char:GetDescendants()) do
-            if item:IsA("JointInstance") and item.Part0
-                and (item.Part0.Name == "RightHand" or item.Part0.Name == "Right Arm") then
-                lines[#lines + 1] = string.format("  %s %s: %s -> %s",
-                    item.ClassName, item.Name, item.Part0.Name,
-                    item.Part1 and item.Part1:GetFullName() or "nil")
-            end
-        end
-    end
-
-    lines[#lines + 1] = "-- humanoid models in Workspace (own copy?)"
-
-    local count = 0
-
-    for _, item in ipairs(Workspace:GetDescendants()) do
-        if item:IsA("Humanoid") and item.Parent and count < 12 then
-            count = count + 1
-
-            lines[#lines + 1] = "  " .. item.Parent:GetFullName()
-                .. (Players:GetPlayerFromCharacter(item.Parent) and " [player]" or "")
-        end
-    end
-
-    return table.concat(lines, "\n")
 end
 
 return VM

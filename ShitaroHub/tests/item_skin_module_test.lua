@@ -76,8 +76,9 @@ for _,o in ipairs(objects) do
     if o.Name=="ItemSkinToggle" then button=o elseif o.Name=="ItemSkinRotate" then rotate=o
     elseif o.Name=="ItemSkinPreview" then preview=o elseif o.Name=="ItemSkinStatus" then status=o end
 end
-assert(preview.Image=="asset://model" and rotate and status,"card and preview are shown")
-assert(sliders.ItemSkinSize and sliders.ItemSkinSize.value==35 and sliders.ItemSkinSize.min==10 and sliders.ItemSkinSize.max==100,"size slider defaults to 35 percent")
+assert(preview.Image=="asset://model" and not rotate and status,"card is shown without rotate button")
+assert(preview.Size[1]==52 and preview.Size[2]==72,"preview is smaller")
+assert(not sliders.ItemSkinSize,"size slider removed")
 assert(button and handle.LocalTransparencyModifier==0,"disabled by default")
 button.Activated:Fire();assert(wrote and handle.LocalTransparencyModifier==1 and barrel.LocalTransparencyModifier==1 and gun.LocalTransparencyModifier==1, "wrote="..tostring(wrote).." tool="..tostring(handle.LocalTransparencyModifier).." barrel="..tostring(barrel.LocalTransparencyModifier).." gun="..tostring(gun.LocalTransparencyModifier).." status="..tostring(status.Text))
 assert(hand.LocalTransparencyModifier==0 and arm.LocalTransparencyModifier==0 and unrelatedPart.LocalTransparencyModifier==0,"does not hide arms or unrelated camera models")
@@ -90,11 +91,8 @@ for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==initia
 assert(initialMesh.Scale[1]==.35 and initialMesh.Scale[2]==.35,"mesh defaults to 35 percent scale")
 assert(math.abs(initialWeld.C0.a.b.args[3]-(-.65*.35))<0.00001,"offset follows size")
 assert(math.abs(initialWeld.C0.a.a.args[2]-3*math.pi/2)<0.00001,"default yaw is 270 degrees")
-rotate.Activated:Fire();assert(math.abs(initialWeld.C0.a.a.args[2]-0)<0.00001 and initialWeld.Parent==initialPart,"rotation updates without replacing")
 initialPart.Size={2,2,2};initialMesh.Scale={2,2,2};time=10.5;hb:Fire()
 assert(initialPart.Size[1]==1 and initialMesh.Scale[1]==.35,"unexpected size changes corrected")
-sliders.ItemSkinSize.set(20,true)
-assert(initialMesh.Scale[1]==.2 and math.abs(initialWeld.C0.a.b.args[3]-(-.65*.2))<0.00001,"slider updates scale and grip offset immediately")
 tool.Parent=nil;time=11;hb:Fire();assert(gun.LocalTransparencyModifier==1 and barrel.LocalTransparencyModifier==0,"unequip restores old tool")
 -- A weapon and camera replacement must clean old visuals and detect new ones.
 local nextCamera=object("Camera","NewCamera");local nextGunModel=object("Model","Gun",nextCamera)
@@ -105,13 +103,13 @@ local handle2=object("Part","Handle",tool2);handle2.CFrame=CFrame.new();player.C
 time=13;hb:Fire();assert(handle2.LocalTransparencyModifier==1,"respawn tool handled")
 local respawnWeld;for _,o in ipairs(objects) do if o.ClassName=="Weld" and o.Part0==handle2 then respawnWeld=o end end
 assert(respawnWeld and respawnWeld.Parent.Parent==world and respawnWeld.Parent.Size[1]==1
-    and math.abs(respawnWeld.C0.a.a.args[2]-0)<0.00001,"respawn keeps scale and chosen rotation")
+    and math.abs(respawnWeld.C0.a.a.args[2]-3*math.pi/2)<0.00001,"respawn keeps fixed rotation")
 local respawnMesh;for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent==respawnWeld.Parent then respawnMesh=o end end
-assert(respawnMesh.Scale[1]==.2,"chosen size persists across respawn")
+assert(respawnMesh.Scale[1]==.35,"fixed size persists across respawn")
 button.Activated:Fire();assert(nextGun.LocalTransparencyModifier==0 and handle2.LocalTransparencyModifier==0,"disable restores")
 button.Activated:Fire();assert(nextGun.LocalTransparencyModifier==1 and handle2.LocalTransparencyModifier==1)
 local newMesh;for _,o in ipairs(objects) do if o.ClassName=="SpecialMesh" and o.Parent and o.Parent.Parent==world and o.Parent~=respawnWeld.Parent then newMesh=o end end
-assert(newMesh and newMesh.Scale[1]==.2,"chosen size survives toggling")
+assert(newMesh and newMesh.Scale[1]==.35,"fixed size survives toggling")
 for _,link in ipairs(links) do link:Disconnect() end
 gui.Destroying:Fire();assert(nextGun.LocalTransparencyModifier==0 and handle2.LocalTransparencyModifier==0,"shutdown restores even after shared links disconnect")
 -- Unsupported executors must not hide the currently equipped item.

@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r5",
+    Text = "shitaro · r6",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -530,7 +530,7 @@ local profile = make("Frame", {
 
 corner(profile, UDim.new(0, 6))
 stroke(profile, 0.925)
-padding(profile, 10, 24, 0, 0)
+padding(profile, 10, 10, 0, 0)
 
 localize(make("TextLabel", {
     Text = "global",
@@ -538,11 +538,6 @@ localize(make("TextLabel", {
     Size = UDim2.fromOffset(0, 24),
     AutomaticSize = Enum.AutomaticSize.X,
 }, profile), "header.profile")
-
-local profileIcon = image(profile, "chevron", 10)
-profileIcon.AnchorPoint = Vector2.new(1, 0.5)
-profileIcon.Position = UDim2.new(1, -8, 0.5, 0)
-profileIcon.ImageColor3 = colors.dim
 
 -- Close button in the top-right corner. The confirmation sheet itself is
 -- built further down (it needs the finished window), so only the handler is
@@ -1293,7 +1288,7 @@ onMenuStyleChanged(applyWatermarkTheme)
 
 local settings = previewPanel(settingsScroll, "settings.panel", 1, 3)
 
-local function settingField(parent)
+local function settingField(parent, showArrow)
     local field = make("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -10, 0.5, 0),
@@ -1314,15 +1309,17 @@ local function settingField(parent)
         TextColor3 = colors.sub,
         TextXAlignment = Enum.TextXAlignment.Center,
         Position = UDim2.fromOffset(6, 0),
-        Size = UDim2.new(1, -24, 1, 0),
+        Size = UDim2.new(1, showArrow and -24 or -12, 1, 0),
         ZIndex = 2,
     }, field)
 
-    local arrow = image(field, "chevron", 9)
-    arrow.AnchorPoint = Vector2.new(1, 0.5)
-    arrow.Position = UDim2.new(1, -8, 0.5, 0)
-    arrow.ImageColor3 = colors.faint
-    arrow.ZIndex = 2
+    if showArrow then
+        local arrow = image(field, "chevron", 9)
+        arrow.AnchorPoint = Vector2.new(1, 0.5)
+        arrow.Position = UDim2.new(1, -8, 0.5, 0)
+        arrow.ImageColor3 = colors.faint
+        arrow.ZIndex = 2
+    end
 
     return field, label
 end
@@ -1334,7 +1331,7 @@ local languageOrder = { "en", "ru" }
 local languageRow, languageLabel = previewRow(settings, 1, "", true)
 localize(languageLabel, "settings.language")
 
-local languageField, languageValue = settingField(languageRow)
+local languageField, languageValue = settingField(languageRow, true)
 
 local function refreshLanguageValue()
     languageValue.Text = currentLanguageName()
@@ -1449,10 +1446,11 @@ local function openLanguageMenu()
     -- Drop below the field. Lay out at final size before showing it: UICorner
     -- does not clip children to its curve during the old height animation.
     languageMenu.AnchorPoint = Vector2.new(0, 0)
-    languageMenu.Size = UDim2.fromOffset(fieldSize.X, 0)
+    local popupWidth = math.min(fieldSize.X, 132 * scale)
+    languageMenu.Size = UDim2.fromOffset(popupWidth, 0)
     pinToScreen(
         languageMenu,
-        fieldPosition.X,
+        fieldPosition.X + (fieldSize.X - popupWidth) / 2,
         fieldPosition.Y + fieldSize.Y + 4 * scale
     )
 
@@ -1481,14 +1479,14 @@ local function openLanguageMenu()
         if id ~= currentLanguage then
             local item = make("TextButton", {
                 Name = id,
-                Position = UDim2.fromOffset(6 * scale, (6 + index * 28) * scale),
-                Size = UDim2.new(1, -12 * scale, 0, 28 * scale),
+                Position = UDim2.fromOffset(0, index * 32 * scale),
+                Size = UDim2.new(1, 0, 0, 32 * scale),
                 BackgroundColor3 = Color3.new(1, 1, 1),
                 BackgroundTransparency = 1,
                 ZIndex = 51,
             }, languageMenu)
 
-            corner(item, UDim.new(0, 6 * scale))
+            corner(item, UDim.new(0.5, 0))
 
             local label = make("TextLabel", {
                 Text = languageNames[id] or id,
@@ -1520,8 +1518,8 @@ local function openLanguageMenu()
         end
     end
 
-    local height = (12 + index * 28) * scale
-    languageMenu.Size = UDim2.fromOffset(fieldSize.X, height)
+    local height = index * 32 * scale
+    languageMenu.Size = UDim2.fromOffset(popupWidth, height)
     languageMenu.Visible = true
 end
 
