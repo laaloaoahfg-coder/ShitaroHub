@@ -1270,6 +1270,7 @@ xpcall(function()
 
     -- one capture at a time: starting this one cancels the menu key capture
     local function beginFreeCapture()
+        if uiState.cancelMarkerCapture then uiState.cancelMarkerCapture() end
         closeLanguageMenu()
         ctx.setCapturingBind(false)
         refreshBindValue()
@@ -1301,6 +1302,10 @@ xpcall(function()
         end
     end
 
+    uiState.cancelFreeCapture = cancelFreeCapture
+    uiState.isCapturingFree = function() return capturingFree end
+    uiState.getFreeKey = function() return freeKey end
+
     connect(bindField.Activated, cancelFreeCapture)
 
     connect(bindField.InputBegan, function(input)
@@ -1315,20 +1320,15 @@ xpcall(function()
         end
 
         if capturingFree then
-            if input.KeyCode == ctx.getBindKey() then
-                -- the menu key is taken: abort (the menu handles the press)
-                capturingFree = false
-                refreshKey()
-            elseif input.KeyCode ~= Enum.KeyCode.Unknown then
-                freeKey = input.KeyCode
-                capturingFree = false
-                refreshKey()
-            end
-
+            uiState.consumeBinding(input)
+            local markerKey = uiState.getMarkerKey and uiState.getMarkerKey()
+            if input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode ~= ctx.getBindKey()
+                and input.KeyCode ~= markerKey then freeKey = input.KeyCode end
+            cancelFreeCapture()
             return
         end
 
-        if ctx.isCapturingBind()
+        if uiState.bindingConsumed == input or uiState.markerCapturing or ctx.isCapturingBind()
             or UserInputService:GetFocusedTextBox()
             or input.KeyCode == ctx.getBindKey() then
             return

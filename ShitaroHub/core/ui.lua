@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r9",
+    Text = "shitaro · r10",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -928,6 +928,16 @@ local safeOrigin = Vector2.zero
 local safeSize = Vector2.new(780, 470)
 local activeSlider
 local uiState = {}
+-- One keyboard event can reach the marker, camera and menu listeners. Keep it
+-- consumed briefly, then release it even on clients that reuse InputObjects.
+uiState.consumeBinding = function(input)
+    uiState.bindingConsumed = input
+    uiState.bindingGeneration = (uiState.bindingGeneration or 0) + 1
+    local generation = uiState.bindingGeneration
+    task.delay(0.15, function()
+        if uiState.bindingGeneration == generation then uiState.bindingConsumed = nil end
+    end)
+end
 
 local function pageScroll(page, name)
     return make("ScrollingFrame", {
@@ -1587,6 +1597,8 @@ end
 refreshBindValue()
 
 local function beginBindCapture()
+    if uiState.cancelMarkerCapture then uiState.cancelMarkerCapture() end
+    if uiState.cancelFreeCapture then uiState.cancelFreeCapture() end
     capturingBind = true
     refreshBindValue()
 end
@@ -3417,7 +3429,11 @@ connect(UserInputService.InputBegan, function(input)
     -- Rebinding mode swallows the next keyboard press, whatever key it is.
     if capturingBind then
         if input.UserInputType == Enum.UserInputType.Keyboard then
-            bindKey = input.KeyCode
+            local markerKey = uiState.getMarkerKey and uiState.getMarkerKey()
+            local freeKey = uiState.getFreeKey and uiState.getFreeKey()
+            if input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode ~= markerKey
+                and input.KeyCode ~= freeKey then bindKey = input.KeyCode end
+            uiState.consumeBinding(input)
             capturingBind = false
             refreshBindValue()
         end
@@ -3425,7 +3441,9 @@ connect(UserInputService.InputBegan, function(input)
         return
     end
 
-    if UserInputService:GetFocusedTextBox() then
+    if uiState.bindingConsumed == input or uiState.markerCapturing
+        or (uiState.isCapturingFree and uiState.isCapturingFree())
+        or UserInputService:GetFocusedTextBox() then
         return
     end
 
