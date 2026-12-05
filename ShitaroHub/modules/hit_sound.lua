@@ -1,21 +1,20 @@
--- Built-in local-only approximate hit sound. No remotes or hooks.
+-- Built-in local cue on shooting input; not a hit or server-confirmed shot.
 return function(ctx,scroll)
-    local Players,player,ui=ctx.Players,ctx.player,ctx.uiState
+    local player,ui=ctx.player,ctx.uiState
     local UIS,Loader=ctx.UserInputService,ctx.Loader
-    local Workspace=game:GetService("Workspace")
     local soundService=game:GetService("SoundService")
     local config=(getgenv and getgenv().ShitaroConfig) or {}
     local rootDir=config.Folder or "ShitaroHub"
     local cacheDir=rootDir.."/cache/hit_sound_v1"
     local cacheFile=cacheDir.."/hit_sound_v1.mp3"
     local strings={
-        en={ ["hitsound.panel"]="hit sound (approx.)",["hitsound.off"]="hit sound: off",
-            ["hitsound.on"]="hit sound: on",["hitsound.loading"]="loading sound...",
-            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Built-in sound; hits are estimated and may be wrong.",
+        en={ ["hitsound.panel"]="sound on fire",["hitsound.off"]="sound: off",
+            ["hitsound.on"]="sound: on",["hitsound.loading"]="loading sound...",
+            ["hitsound.test"]="test sound",["hitsound.play"]="play",["hitsound.hint"]="Plays on firing input, not just hits.",
             ["hitsound.ready"]="ready (test playback)",["hitsound.missing"]="sound unavailable" },
-        ru={ ["hitsound.panel"]="звук попадания (примерно)",["hitsound.off"]="звук попадания: выкл",
-            ["hitsound.on"]="звук попадания: вкл",["hitsound.loading"]="загрузка звука...",
-            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Встроенный звук; попадания определяются приблизительно.",
+        ru={ ["hitsound.panel"]="звук при стрельбе",["hitsound.off"]="звук: выкл",
+            ["hitsound.on"]="звук: вкл",["hitsound.loading"]="загрузка звука...",
+            ["hitsound.test"]="проверить звук",["hitsound.play"]="проверить",["hitsound.hint"]="Звучит при нажатии выстрела, не только при попадании.",
             ["hitsound.ready"]="готово (проверьте звук)",["hitsound.missing"]="звук недоступен" },
     }
     for lang,pack in pairs(strings) do for key,value in pairs(pack) do ctx.locale[lang][key]=value end end
@@ -53,7 +52,7 @@ return function(ctx,scroll)
     local sound,closed,busy,generation=nil,false,false,0
     local reconcile,shot,clearWatches
     local firing=false
-    local hit=Loader.module("core/hit_sound_controller.lua")({play=function()
+    local hit=Loader.module("core/shot_sound_controller.lua")({play=function()
         if sound then pcall(function() sound:Stop();sound.TimePosition=0;sound:Play() end) end
     end})
     local function fetchAsset()
@@ -106,115 +105,55 @@ return function(ctx,scroll)
             if reconcile then pcall(reconcile) end
         end)
     end)
-    local watches,tools={},{}
-    local function disconnectWatch(other,entry)
-        for _,link in ipairs(entry.links) do pcall(function() link:Disconnect() end) end
-        hit.forget(other)
-    end
+    local tools={}
     clearWatches=function()
-        for other,entry in pairs(watches) do disconnectWatch(other,entry) end
-        watches={}
         for _,link in pairs(tools) do pcall(function() link:Disconnect() end) end
         tools={}
     end
+    shot=function()
+        if closed or not hit.enabled or ui.closed or ui.freeCamera or ui.menuOpen or UIS:GetFocusedTextBox() then return end
+        hit.shot(os.clock())
+    end
     reconcile=function()
-        local present={}
-        for _,other in ipairs(Players:GetPlayers()) do
-            if other~=player then
-                local char=other.Character
-                if char and char.Parent then
-                    present[other]=true
-                    local hum=char:FindFirstChildOfClass("Humanoid")
-                    local existing=watches[other]
-                    if not existing or existing.char~=char or existing.hum~=hum then
-                        if existing then disconnectWatch(other,existing) end
-                        local entry={char=char,hum=hum,links={}}
-                        local function watchHealth(read,signal)
-                            local previous=read()
-                            entry.links[#entry.links+1]=signal:Connect(function()
-                                if closed or other.Character~=char or not char.Parent then return end
-                                local value=read()
-                                if type(previous)=="number" and type(value)=="number" then
-                                    hit.health(other,previous,value,os.clock())
-                                end
-                                previous=value
-                            end)
-                        end
-                        if hum and hum.Parent then
-                            watchHealth(function() return hum.Health end,hum.HealthChanged)
-                        else
-                            -- Custom player rigs can expose replicated Health attributes
-                            -- on either Player or Character instead of a Humanoid.
-                            for _,source in ipairs({other,char}) do
-                                watchHealth(function() return source:GetAttribute("Health") end,
-                                    source:GetAttributeChangedSignal("Health"))
-                            end
-                        end
-                        watches[other]=entry
-                    end
-                end
-            end
-        end
-        for other,entry in pairs(watches) do
-            if not present[other] then disconnectWatch(other,entry);watches[other]=nil end
-        end
         local active={};local char=player.Character
         if char then
             for _,item in ipairs(char:GetChildren()) do
                 if item:IsA("Tool") then
                     active[item]=true
-                    if not tools[item] then tools[item]=item.Activated:Connect(function() if hit.enabled and shot then shot() end end) end
+                    if not tools[item] then
+                        tools[item]=item.Activated:Connect(function()
+                            if player.Character==char and item.Parent==char then shot() end
+                        end)
+                    end
                 end
             end
         end
         for item,link in pairs(tools) do if not active[item] then link:Disconnect();tools[item]=nil end end
     end
-    local function findPlayer(part)
-        local node=part
-        for _=1,16 do
-            if not node then return nil end
-            if node:IsA("Model") then
-                local other=Players:GetPlayerFromCharacter(node)
-                if other and other~=player and other.Character==node then
-                    return other
-                end
-            end
-            node=node.Parent
-        end
-    end
-    shot=function()
-        if closed or not hit.enabled or ui.closed or ui.freeCamera or ui.menuOpen or UIS:GetFocusedTextBox() then return end
-        local cam=Workspace.CurrentCamera;if not cam then return end
-        local ok,target=pcall(function()
-            local size=cam.ViewportSize
-            local ray=cam:ViewportPointToRay(size.X/2,size.Y/2)
-            local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
-            local ignore={cam};if player.Character then ignore[#ignore+1]=player.Character end
-            params.FilterDescendantsInstances=ignore
-            local result=Workspace:Raycast(ray.Origin,ray.Direction*1000,params)
-            return result and findPlayer(result.Instance) or nil
-        end)
-        if ok and target then hit.shot(target,os.clock()) end
-    end
-    ctx.connect(UIS.InputBegan,function(input,processed)
-        if not hit.enabled or ui.menuOpen or input.UserInputType~=Enum.UserInputType.MouseButton1
-            or UIS:GetFocusedTextBox() then return end
-        -- Some games consume shooting input themselves. Accept it only with a
-        -- locked game cursor, not when a normal UI has consumed the click.
-        if processed and UIS.MouseBehavior~=Enum.MouseBehavior.LockCenter then return end
-        firing=true;shot()
+    -- The bundled clip is ~1.42 s; do not constantly cut it short while held.
+    local heldRepeat=1.42
+    local nextHeldShot=0
+    ctx.connect(UIS.InputBegan,function(input)
+        if not hit.enabled or ui.closed or ui.menuOpen or ui.freeCamera
+            or input.UserInputType~=Enum.UserInputType.MouseButton1 or UIS:GetFocusedTextBox() then return end
+        -- Games may mark their own shooting input as processed. This cue is
+        -- input-based and can also play on unrelated game UI clicks.
+        firing=true;nextHeldShot=os.clock()+heldRepeat;shot()
     end)
     ctx.connect(UIS.InputEnded,function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 then firing=false end
     end)
-    local lastWatch,lastShot=0,0
+    if UIS.WindowFocusReleased then
+        ctx.connect(UIS.WindowFocusReleased,function() firing=false end)
+    end
+    local lastWatch=0
     ctx.connect(ctx.RunService.Heartbeat,function()
         if closed then return end
-        if not hit.enabled then if next(watches) or next(tools) then clearWatches() end;return end
-        if ui.menuOpen then firing=false end
+        if not hit.enabled then if next(tools) then clearWatches() end;return end
+        if ui.closed or ui.menuOpen or ui.freeCamera or UIS:GetFocusedTextBox() then firing=false end
         local now=os.clock()
         if now-lastWatch>=.5 then lastWatch=now;local ok=pcall(reconcile);if not ok then clearWatches() end end
-        if firing and not ui.menuOpen and not UIS:GetFocusedTextBox() and now-lastShot>=.12 then lastShot=now;shot() end
+        if firing and now>=nextHeldShot then nextHeldShot=now+heldRepeat;shot() end
     end)
     ctx.gui.Destroying:Connect(function()
         closed=true;generation=generation+1;firing=false;hit.shutdown();clearWatches()

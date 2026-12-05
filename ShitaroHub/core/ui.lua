@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r6",
+    Text = "shitaro · r7",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),
@@ -1446,11 +1446,11 @@ local function openLanguageMenu()
     -- Drop below the field. Lay out at final size before showing it: UICorner
     -- does not clip children to its curve during the old height animation.
     languageMenu.AnchorPoint = Vector2.new(0, 0)
-    local popupWidth = math.min(fieldSize.X, 132 * scale)
+    local popupWidth = fieldSize.X
     languageMenu.Size = UDim2.fromOffset(popupWidth, 0)
     pinToScreen(
         languageMenu,
-        fieldPosition.X + (fieldSize.X - popupWidth) / 2,
+        fieldPosition.X,
         fieldPosition.Y + fieldSize.Y + 4 * scale
     )
 
@@ -1479,8 +1479,8 @@ local function openLanguageMenu()
         if id ~= currentLanguage then
             local item = make("TextButton", {
                 Name = id,
-                Position = UDim2.fromOffset(0, index * 32 * scale),
-                Size = UDim2.new(1, 0, 0, 32 * scale),
+                Position = UDim2.fromOffset(0, index * fieldSize.Y),
+                Size = UDim2.new(1, 0, 0, fieldSize.Y),
                 BackgroundColor3 = Color3.new(1, 1, 1),
                 BackgroundTransparency = 1,
                 ZIndex = 51,
@@ -1518,7 +1518,7 @@ local function openLanguageMenu()
         end
     end
 
-    local height = index * 32 * scale
+    local height = index * fieldSize.Y
     languageMenu.Size = UDim2.fromOffset(popupWidth, height)
     languageMenu.Visible = true
 end

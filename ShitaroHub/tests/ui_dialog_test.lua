@@ -75,8 +75,8 @@ for _,scale in ipairs({.7,1,1.5,2})do
     env.menuScale.Scale=scale;env.currentLanguage="en";field.AbsoluteSize={X=180*scale,Y=24*scale};open()
     local items=getItems();local item=items[1]
     assert(menu.Visible and #items==1 and item.Name=="ru","English offers Russian")
-    assert(menu.Size.X.Offset==132*scale and menu.Size.Y.Offset==32*scale and env.languageCorner.radius.Scale==.5,"compact popup has pill shape")
-    assert(menu.pin.X==100+(field.AbsoluteSize.X-menu.Size.X.Offset)/2,"popup is centred under language field")
+    assert(menu.Size.X.Offset==field.AbsoluteSize.X and menu.Size.Y.Offset==field.AbsoluteSize.Y and env.languageCorner.radius.Scale==.5,"popup exactly matches field size and has pill shape")
+    assert(menu.pin.X==field.AbsolutePosition.X,"popup is centred under language field")
     assert(item.Position.X.Offset==0 and item.Position.Y.Offset==0 and item.Size.X.Scale==1 and item.Size.X.Offset==0
         and item.Size.Y.Offset==menu.Size.Y.Offset and item.cornerRadius.Scale==.5,
         "highlight covers the entire popup without a large border")
@@ -85,4 +85,9 @@ for _,scale in ipairs({.7,1,1.5,2})do
     open();item=getItems()[1];assert(item.Name=="en","Russian offers English")
     item.Activated:Fire();assert(env.currentLanguage=="en" and not menu.Visible)
 end
+-- Bounds are taken from the real field, not assumed from the scale.
+env.menuScale.Scale=1.3;field.AbsoluteSize={X=137,Y=31};env.currentLanguage="en";open()
+assert(menu.Size.X.Offset==137 and menu.Size.Y.Offset==31 and menu.pin.X==field.AbsolutePosition.X)
+assert(getItems()[1].Size.Y.Offset==31,"highlight also matches the measured height")
+getItems()[1].Activated:Fire()
 io.write("PASS: inset header, shutdown dialog bounds, rounded language popup and switching\n")
