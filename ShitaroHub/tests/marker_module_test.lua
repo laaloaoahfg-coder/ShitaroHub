@@ -24,7 +24,7 @@ UDim2={fromOffset=function(x,y)return {X={Offset=x},Y={Offset=y}}end,
 Color3={new=function(...)return {...}end,fromRGB=function(...)return {...}end}
 local function key(name)return {Name=name}end
 local keycodes={};for _,n in ipairs({"Q","W","A","S","D","E","Space","LeftShift","LeftControl","F","G","Insert","Unknown"})do keycodes[n]=key(n)end
-Enum={KeyCode=keycodes,UserInputType={Keyboard="Keyboard",MouseButton2="MouseButton2"},
+Enum={KeyCode=keycodes,UserInputType={Keyboard="Keyboard",MouseButton1="MouseButton1",MouseButton2="MouseButton2"},
     MouseBehavior={LockCenter="LockCenter",Default="Default"},ScreenInsets={None="None"},
     ZIndexBehavior={Sibling="Sibling"},ApplyStrokeMode={Border="Border"},TextXAlignment={Center="Center"},
     RaycastFilterType={Exclude="Exclude"},RenderPriority={Last={Value=2000}}}
@@ -67,22 +67,27 @@ assert(loadfile("modules/marker.lua"))()(ctx,{})
 local icon,dist,arrow=controls.Waypoint,controls.Distance,controls.EdgeArrow
 local function pressKey(k)uis.InputBegan:Fire({UserInputType="Keyboard",KeyCode=k},true)end
 local function right(processed)uis.InputBegan:Fire({UserInputType="MouseButton2"},processed)end
-right(false);assert(workspace.hits==0 and not icon.Visible,"off by default")
+local function left(processed)uis.InputBegan:Fire({UserInputType="MouseButton1"},processed)end
+left(false);right(false);assert(workspace.hits==0 and not icon.Visible,"off by default")
 pressKey(keycodes.Q);assert(controls.MarkerTrack.BackgroundTransparency==.35,"Q enables")
-right(true);assert(workspace.hits==1 and cam.vray[1]==400 and cam.vray[2]==300,"locked/processed uses crosshair")
+right(true);assert(workspace.hits==0,"right only removes, never places")
+left(true);assert(workspace.hits==1 and cam.vray[1]==400 and cam.vray[2]==300,"locked/processed left uses crosshair")
 assert(workspace.params.FilterDescendantsInstances[1]==cam and workspace.params.FilterDescendantsInstances[2]==char)
 render.step();assert(icon.Visible and dist.Text=="28 m" and not arrow.Visible,"distance is from avatar")
 root.Position=v(50,0,0);render.step();assert(dist.Text=="14 m","distance updates")
 cam.onscreen=false;cam.projection={X=1000,Y=300,Z=10};render.step()
 assert(icon.Visible and arrow.Visible and icon.Position.X.Offset>=758,"offscreen indicator at edge")
-right(true);assert(not icon.Visible and workspace.hits==1,"second click removes")
-workspace.hit=nil;right(false);render.step();assert(not icon.Visible,"no surface means no point")
-workspace.hit=point;uis.MouseBehavior="Default";right(true);assert(workspace.hits==2,"processed GUI click ignored")
-right(false);assert(workspace.hits==3 and cam.sray[1]==240 and cam.sray[2]==170,"unlocked cursor ray")
-right(false);ui.freeCamera=true;uis.MouseBehavior="Default";right(true);assert(workspace.hits==4,"processed freecam click accepted")
-pressKey(keycodes.Q);assert(controls.MarkerTrack.BackgroundTransparency==.35,"Q remains freecam descent")
-render.step();assert(icon.Visible);ui.freeCamera=false
-menu.Visible=true;right(false);assert(icon.Visible,"menu clicks do not remove")
+workspace.hit=v(200,0,0);left(true);assert(workspace.hits==2);render.step();assert(dist.Text=="42 m","left moves marker")
+right(true);assert(not icon.Visible and workspace.hits==2,"right click removes")
+workspace.hit=nil;left(false);render.step();assert(not icon.Visible,"no surface means no point")
+workspace.hit=point;uis.MouseBehavior="Default";left(true);assert(workspace.hits==3,"processed GUI click ignored")
+left(false);assert(workspace.hits==4 and cam.sray[1]==240 and cam.sray[2]==170,"unlocked cursor ray")
+right(false);ui.freeCamera=true;uis.MouseBehavior="Default";left(true);assert(workspace.hits==5,"processed freecam left click accepted")
+render.step();assert(icon.Visible)
+pressKey(keycodes.Q);assert(controls.MarkerTrack.BackgroundTransparency==.86 and not icon.Visible,"Q toggles marker in freecam")
+pressKey(keycodes.Q);left(true);render.step();assert(icon.Visible,"Q re-enables marker during freecam")
+ui.freeCamera=false
+menu.Visible=true;right(false);left(false);assert(icon.Visible and workspace.hits==6,"menu clicks do not modify marker")
 local field=controls.MarkerKey;field.Activated:Fire();assert(ui.markerCapturing,"capture starts")
 pressKey(keycodes.F);assert(not ui.markerCapturing and ui.getMarkerKey()==keycodes.Q,"camera binding rejected")
 field.Activated:Fire();pressKey(keycodes.G);assert(ui.getMarkerKey()==keycodes.G,"binding changed")

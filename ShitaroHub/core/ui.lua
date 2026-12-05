@@ -469,7 +469,7 @@ row(titleRow, 8)
 
 make("TextLabel", {
     Name = "MenuVersion",
-    Text = "shitaro · r10",
+    Text = "shitaro · r11",
     FontFace = fonts.bold,
     TextSize = 15,
     Size = UDim2.fromOffset(0, 40),

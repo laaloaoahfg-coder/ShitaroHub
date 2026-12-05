@@ -38,6 +38,8 @@ local function character()
     function char:IsA(k) return k=="Model" end
     local hum={Parent=char,Health=100,WalkSpeed=16,JumpPower=50,JumpHeight=7.2,UseJumpPower=true,
         FloorMaterial=Enum.Material.Ground,State=Enum.HumanoidStateType.Running,AutoRotate=true}
+    hum.SpeedChanged=signal()
+    function hum:GetPropertyChangedSignal(k) assert(k=="WalkSpeed");return self.SpeedChanged end
     function hum:GetState() return self.State end
     local root={Parent=char,AssemblyMass=10,AssemblyLinearVelocity={Y=0},Anchored=false,
         AssemblyAngularVelocity=Vector3.new(0,0,0),Position=Vector3.new(0,0,0),Touched=signal()}
@@ -53,11 +55,11 @@ local char,hum,root=character();local player={Character=char}
 local playersByCharacter={[char]=player}
 local players={GetPlayerFromCharacter=function(_,candidate) return playersByCharacter[candidate] end}
 local savedClock=os.clock;local mockTime=0;os.clock=function() return mockTime end
-local gui={Destroying=signal()};local heartbeat=signal();local links={}
+local gui={Destroying=signal()};local heartbeat=signal();local preSimulation=signal();local links={}
 gui.Destroying:Connect(function() for _,link in ipairs(links) do link:Disconnect() end end)
 local sliders={}
 local uiState={}
-local ctx={player=player,Players=players,gui=gui,uiState=uiState,RunService={Heartbeat=heartbeat},
+local ctx={player=player,Players=players,gui=gui,uiState=uiState,RunService={Heartbeat=heartbeat,PreSimulation=preSimulation},
     Loader={module=function(p) return assert(loadfile(p))() end},
     tabs={[4]={page={}}},panelWidths={},panelColumns={},colors={sub={},accent={}},locale={en={},ru={}},
     make=new,corner=function() end,animate=function(obj,props) for k,v in pairs(props) do obj[k]=v end end,
@@ -87,6 +89,8 @@ heartbeat:Fire();assert(hum.WalkSpeed==16 and hum.JumpPower==50 and #created==0,
 assert(sliders.Movementspeed.max==200,"UI exposes 200 maximum")
 sliders.Movementspeed.set(200,true);speed.Activated:Fire();assert(hum.WalkSpeed==200)
 sliders.Movementspeed.set(65,true);assert(hum.WalkSpeed==65)
+hum.WalkSpeed=16;preSimulation:Fire();assert(hum.WalkSpeed==65,"speed reapplies before physics")
+hum.WalkSpeed=16;hum.SpeedChanged:Fire();assert(hum.WalkSpeed==65,"property change restores without slider")
 sliders.MovementjumpPower.set(80,true);jump.Activated:Fire();assert(hum.JumpPower==80)
 fall.Activated:Fire();assert(#created==0,"ground does not create a force")
 -- Contact falls back to a short local spin when ownership is unavailable.

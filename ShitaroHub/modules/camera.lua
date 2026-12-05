@@ -984,10 +984,10 @@ xpcall(function()
             if isDown(Enum.KeyCode.S) then z = z + 1 end
             if isDown(Enum.KeyCode.A) then x = x - 1 end
             if isDown(Enum.KeyCode.D) then x = x + 1 end
-            if isDown(Enum.KeyCode.Space) or isDown(Enum.KeyCode.E) then
+            if isDown(Enum.KeyCode.Space) then
                 y = y + 1
             end
-            if isDown(Enum.KeyCode.LeftControl) or isDown(Enum.KeyCode.Q) then
+            if isDown(Enum.KeyCode.LeftControl) then
                 y = y - 1
             end
 
@@ -1339,6 +1339,11 @@ xpcall(function()
         end
     end)
 
+    -- Waypoint controls are placed below the camera in the right column.
+    local okMarker, markerErr = pcall(function()
+        ctx.Loader.module("modules/marker.lua")(ctx, camScroll)
+    end)
+    if not okMarker then warn("[shitaro/marker] " .. tostring(markerErr)) end
     layoutPreview()
 end, function(err)
     warn("[shitaro/camera] " .. debug.traceback(tostring(err), 2))

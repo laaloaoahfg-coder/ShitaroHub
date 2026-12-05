@@ -6,6 +6,8 @@ return function(adapter)
     local humanoid,root
     local owned={}
     local closed=false
+    local stepping=false
+    local speedWatch
 
     local function read(h,property)
         local ok,value=pcall(function() return h[property] end)
@@ -24,6 +26,7 @@ return function(adapter)
         owned[property]=nil
     end
     local function releaseCharacter()
+        if speedWatch then pcall(speedWatch);speedWatch=nil end
         adapter.clearFall()
         restore("WalkSpeed");restore("JumpPower");restore("JumpHeight")
         humanoid=nil;root=nil
@@ -57,12 +60,19 @@ return function(adapter)
         c.step()
         return true
     end
-    function c.step()
-        if closed then return end
+    local function doStep()
         local h,r=adapter.resolve()
         if h~=humanoid or r~=root then
             releaseCharacter()
             humanoid,root=h,r
+            if humanoid and adapter.watchSpeed then
+                local ok,stop=pcall(adapter.watchSpeed,humanoid,function()
+                    if not closed and c.speedEnabled and not stepping and not adapter.suspended() then
+                        pcall(c.step)
+                    end
+                end)
+                if ok and type(stop)=="function" then speedWatch=stop end
+            end
         end
         if not humanoid or not root then return end
         if not c.speedEnabled then restore("WalkSpeed") end
@@ -86,6 +96,13 @@ return function(adapter)
         else
             adapter.clearFall()
         end
+    end
+    function c.step()
+        if closed or stepping then return end
+        stepping=true
+        local ok,err=pcall(doStep)
+        stepping=false
+        if not ok then error(err,0) end
     end
     function c.shutdown()
         if closed then return end

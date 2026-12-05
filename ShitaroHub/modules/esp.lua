@@ -2441,12 +2441,6 @@ xpcall(function()
     addSwatch(botFrame, "bots", "visible", 70)
     addSwatch(botFrame, "bots", "hidden", 48)
 
-    -- Waypoint has its own overlay and input lifecycle, but its controls live
-    -- in the same scrollable ESP page.
-    local okMarker, markerErr = pcall(function()
-        ctx.Loader.module("modules/marker.lua")(ctx, visualsScroll)
-    end)
-    if not okMarker then warn("[shitaro/marker] " .. tostring(markerErr)) end
     layoutPreview()
 end, function(err)
     warn("[shitaro/esp] " .. debug.traceback(tostring(err), 2))

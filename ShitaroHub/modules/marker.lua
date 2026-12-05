@@ -4,9 +4,9 @@ return function(ctx,scroll)
     local Workspace=game:GetService("Workspace")
     local keys={
         en={ ["marker.panel"]="waypoint",["marker.enabled"]="waypoint mode",
-            ["marker.key"]="waypoint key",["marker.hint"]="Right click: place / remove" },
+            ["marker.key"]="waypoint key",["marker.hint"]="Left: place / Right: remove" },
         ru={ ["marker.panel"]="метка",["marker.enabled"]="режим метки",
-            ["marker.key"]="клавиша метки",["marker.hint"]="ПКМ: поставить / убрать" },
+            ["marker.key"]="клавиша метки",["marker.hint"]="ЛКМ: поставить / ПКМ: убрать" },
     }
     for lang,pack in pairs(keys) do for key,text in pairs(pack) do ctx.locale[lang][key]=text end end
     local card,holder=ctx.previewPanel(scroll,"marker.panel",3,3)
@@ -137,7 +137,7 @@ return function(ctx,scroll)
     ctx.connect(toggle.Activated,function()controller.setEnabled(not controller.enabled)end)
     local freeMove={
         [Enum.KeyCode.W]=true,[Enum.KeyCode.A]=true,[Enum.KeyCode.S]=true,[Enum.KeyCode.D]=true,
-        [Enum.KeyCode.Q]=true,[Enum.KeyCode.E]=true,[Enum.KeyCode.Space]=true,
+        [Enum.KeyCode.Space]=true,
         [Enum.KeyCode.LeftShift]=true,[Enum.KeyCode.LeftControl]=true,
     }
     ctx.connect(uis.InputBegan,function(input,processed)
@@ -150,17 +150,22 @@ return function(ctx,scroll)
                     and input.KeyCode~=other then key=input.KeyCode end
                 cancelCapture();return
             end
-            if ctx.isCapturingBind() or (ui.isCapturingFree and ui.isCapturingFree())
+            if ui.bindingConsumed==input or ctx.isCapturingBind() or (ui.isCapturingFree and ui.isCapturingFree())
                 or uis:GetFocusedTextBox() or ctx.window.Visible then return end
             if input.KeyCode==key and not (ui.freeCamera and freeMove[key]) then
                 controller.setEnabled(not controller.enabled)
             end
-        elseif input.UserInputType==Enum.UserInputType.MouseButton2 then
+        elseif input.UserInputType==Enum.UserInputType.MouseButton1
+            or input.UserInputType==Enum.UserInputType.MouseButton2 then
             if ctx.window.Visible or uis:GetFocusedTextBox() or capturing then return end
             -- ContextActionService marks free-camera clicks processed; accept
             -- them there and with a locked game cursor, but not normal UI clicks.
             if processed and not ui.freeCamera and uis.MouseBehavior~=Enum.MouseBehavior.LockCenter then return end
-            controller.press()
+            if input.UserInputType==Enum.UserInputType.MouseButton1 then
+                controller.place()
+            else
+                controller.remove()
+            end
         end
     end)
     local stepName="ShitaroMarker"..tostring(math.random(100000,999999))

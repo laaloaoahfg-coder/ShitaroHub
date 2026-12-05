@@ -25,6 +25,12 @@ return function(ctx)
             or not root or not root.Parent or not root:IsA("BasePart") then return nil,nil end
         return hum,root
     end
+    -- Some games reset WalkSpeed between frames. React to the actual property
+    -- change, rather than waiting for the next slider movement or heartbeat.
+    function adapter.watchSpeed(hum,onChange)
+        local link=hum:GetPropertyChangedSignal("WalkSpeed"):Connect(onChange)
+        return function() link:Disconnect() end
+    end
     function adapter.suspended() return uiState.closed or uiState.freeCamera==true end
     function adapter.gravity() return Workspace.Gravity end
     function adapter.shouldSlowFall(hum,root)
@@ -283,6 +289,19 @@ return function(ctx)
             contactWarning=true;warn("[shitaro/movement] contact update failed: "..tostring(contactErr))
         end
     end)
+    -- Apply before the physics step as well as on Heartbeat. This reduces
+    -- timing races with games that write speed during their own frame update.
+    local okPreSimulation,preSimulation=pcall(function() return RunService.PreSimulation end)
+    if okPreSimulation and preSimulation then
+        connect(preSimulation,function()
+            if not uiState.closed and movement.speedEnabled then
+                local ok,err=pcall(movement.step)
+                if not ok and not fallWarning then
+                    fallWarning=true;warn("[shitaro/movement] pre-physics update failed: "..tostring(err))
+                end
+            end
+        end)
+    end
     -- The hub's shared Destroying handler disconnects ctx connections first.
     -- Use a separate listener so shutdown still restores properties and forces.
     gui.Destroying:Connect(function() movement.shutdown();contact.shutdown() end)

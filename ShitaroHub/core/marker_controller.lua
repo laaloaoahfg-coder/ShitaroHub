@@ -10,12 +10,15 @@ return function(adapter)
         if not on then c.point=nil;adapter.hide() end
         adapter.changed(on)
     end
-    function c.press()
+    function c.place()
         if closed or not c.enabled then return false end
-        if c.point then c.point=nil;adapter.hide();return true end
         local ok,point=pcall(adapter.raycast)
         if ok and point then c.point=point;return true end
         return false
+    end
+    function c.remove()
+        if closed or not c.enabled or not c.point then return false end
+        c.point=nil;adapter.hide();return true
     end
     function c.step()
         if closed or not c.enabled or not c.point then return end
